@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Control de Cobros - Vía Pública V2</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0f766e">
+<link rel="icon" type="image/png" href="icono.png">
+<link rel="apple-touch-icon" href="icono.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -16,9 +20,6 @@ button:disabled{opacity:.5}
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800">
-<script>
-window.addEventListener("error",function(e){var d=document.createElement("div");d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap";d.textContent="ERROR JS: "+e.message+" (linea "+e.lineno+")";(document.body||document.documentElement).appendChild(d)});
-</script>
 <aside id="side" class="hidden md:flex fixed inset-y-0 left-0 w-56 bg-slate-900 text-white flex-col p-3 gap-1 z-40"></aside>
 <div class="md:ml-56">
   <header class="sticky top-0 z-30 bg-white border-b px-3 py-2 flex items-center gap-2" style="padding-top:max(.5rem,env(safe-area-inset-top))">
@@ -35,6 +36,8 @@ window.addEventListener("error",function(e){var d=document.createElement("div");
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 z-[80] px-4 py-3 rounded-xl text-white text-sm shadow-lg max-w-[90vw]"></div>
 
 <script>
+var API_URL = "https://script.google.com/macros/s/AKfycbwuRdY6dUmHZsYMVf5w7IZDyBkxsuVsogOR9PNC0KNoB0LBw3D_JPORcb9h5ylW70H_/exec";
+
 var M=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 var NAV=[["dash","Inicio","layout-dashboard"],["agenda","Cobros","wallet"],["padron","Padr\u00f3n","users"],["mapa","Mapa","map-pin"],["inc","Incidencias","triangle-alert"]];
 var COL={al_corriente:"#16a34a",hoy:"#f59e0b",proximo:"#f59e0b",atrasado:"#dc2626",baja:"#94a3b8"};
@@ -48,16 +51,20 @@ var now=new Date();
 var S={d:null,v:"dash",mes:M[now.getMonth()],anio:[2026,2027].indexOf(now.getFullYear())>-1?now.getFullYear():2026,fa:"alerta",q:"",sec:"",est:"",sg:false,inc:"",lim:40,load:true,err:null,busy:false,foto:null,cb:null,ed:null};
 var CH=[],MAP=null;
 
-function $(id){return document.getElementById(id)}
-function esc(s){return String(s==null?"":s).replace(/[&<>'"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})}
-function $$(n){return new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:2}).format(Number(n)||0)}
-function run(fn){
+function $(id){return document.getElementById(id)} function esc(s){return String(s==null?"":s).replace(/[&<>'"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})} function $$(n){return new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:2}).format(Number(n)||0)}
+
+async function run(fn){
   var args=Array.prototype.slice.call(arguments,1);
-  return new Promise(function(ok,ko){
-    var runner=google.script.run.withSuccessHandler(ok).withFailureHandler(ko);
-    runner[fn].apply(runner,args);
+  var res=await fetch(API_URL,{
+    method:"POST",
+    body:JSON.stringify({accion:fn,args:args})
   });
+  if(!res.ok)throw new Error("Error de red ("+res.status+")");
+  var json=await res.json();
+  if(json.status!=="ok")throw new Error(json.message||"Error en el servidor");
+  return json.data;
 }
+
 function isAct(p){return String(p.Estatus_Comerciante).toLowerCase()==="activo"}
 function byId(id){return S.d&&S.d.padron.find(function(p){return p.ID_Comerciante===id})}
 function txt(p){return(p.Nombre_Completo+" "+p.ID_Comerciante+" "+p.Giro+" "+p.Colonia).toLowerCase()}
@@ -175,455 +182,4 @@ function vDash(){
     return '<button '+(f?'onclick="'+f+'"':'')+' class="bg-white rounded-2xl p-3 text-left shadow-sm"><div class="text-xs text-slate-500">'+t+'</div><div class="text-2xl font-bold '+c+'">'+v+'</div></button>';
   }
   return '<div class="grid grid-cols-3 gap-2">'
-    +big("Esta semana",$$(k.recaudadoSemanaActual),"Lun\u2013Dom","bg-teal-700")
-    +big(esc(S.d.mesObjetivo),$$(k.recaudadoMesSeleccionado),"Mes seleccionado","bg-sky-700")
-    +big("A\u00f1o "+S.d.anioObjetivo,$$(k.recaudadoAnioSeleccionado),k.comerciantesCobradosAnio+" comerciantes","bg-indigo-700")
-    +'</div>'
-    +'<div class="grid grid-cols-3 gap-2 mt-2">'
-    +sm("Cobrados",k.cobradosMes,"text-emerald-600","S.fa=\'cob\';go(\'agenda\')")
-    +sm("Por cobrar",k.porCobrarMes,"text-amber-600","S.fa=\'por\';go(\'agenda\')")
-    +sm("Con atraso",k.conAtraso,"text-red-600","S.fa=\'alerta\';go(\'agenda\')")
-    +'</div>'
-    +'<div class="bg-white rounded-2xl p-3 mt-2 shadow-sm">'
-    +'<div class="flex justify-between text-sm"><b>Avance del mes</b><b>'+k.porcentajeAvanceMes+'%</b></div>'
-    +'<div class="h-3 bg-slate-200 rounded-full mt-2 overflow-hidden"><div class="h-full bg-emerald-500" style="width:'+Math.min(100,k.porcentajeAvanceMes)+'%"></div></div>'
-    +'<div class="text-xs text-slate-500 mt-1">'+k.cobradosMes+' de '+k.totalActivos+' comerciantes activos</div>'
-    +'</div>'
-    +'<div class="mt-3 font-bold">Incidencias ('+k.incidenciasTotal+')</div>'
-    +'<div class="grid grid-cols-3 gap-2 mt-1">'
-    +sm("Abiertas",k.incidenciasAbiertas,"text-red-600","irInc(\'abierta\')")
-    +sm("Turnadas a Direcci\u00f3n",k.incidenciasTurnadas,"text-amber-600","irInc(\'turnada\')")
-    +sm("Resueltas",k.incidenciasResueltas,"text-emerald-600","irInc(\'resuelta\')")
-    +'</div>'
-    +'<div class="grid md:grid-cols-2 gap-2 mt-3">'
-    +'<div class="bg-white rounded-2xl p-3 shadow-sm"><b class="text-sm">Ingresos por semana del mes</b><div class="relative h-52 mt-2"><canvas id="c1"></canvas></div></div>'
-    +'<div class="bg-white rounded-2xl p-3 shadow-sm"><b class="text-sm">Cobrados vs. por cobrar</b><div class="relative h-52 mt-2"><canvas id="c2"></canvas></div></div>'
-    +'</div>'
-    +'<div class="mt-3 flex justify-between items-center"><b>Alertas prioritarias ('+al.length+')</b>'
-    +(al.length>8?'<button onclick="S.fa=\'alerta\';go(\'agenda\')" class="text-sm text-teal-700 font-semibold">Ver todas</button>':'')
-    +'</div>'
-    +'<div class="mt-1 space-y-2">'
-    +(al.length?al.slice(0,8).map(cardAg).join(""):'<div class="bg-white rounded-2xl p-4 text-center text-slate-500">Sin alertas de atraso para este periodo.</div>')
-    +'</div>';
-}
-function pintaCharts(){
-  var k=S.d.kpis;
-  CH.push(new Chart($("c1"),{type:"bar",data:{labels:Object.keys(k.ingresosPorSemanaMes),datasets:[{data:Object.values(k.ingresosPorSemanaMes),backgroundColor:"#0d9488",borderRadius:6}]},options:{maintainAspectRatio:false,plugins:{legend:{display:false}}}}));
-  CH.push(new Chart($("c2"),{type:"doughnut",data:{labels:["Cobrados","Por cobrar"],datasets:[{data:[k.cobradosMes,k.porCobrarMes],backgroundColor:["#16a34a","#f59e0b"]}]},options:{maintainAspectRatio:false}}));
-}
-
-/* ---------- Agenda y cobros ---------- */
-function cardAg(p){
-  var id=esc(p.ID_Comerciante);
-  var per=(p.Periodos_Adeudados||[]).map(function(x){return '<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-xs">'+esc(x)+'</span>'}).join(" ");
-  return '<div class="bg-white rounded-2xl p-3 shadow-sm border-l-4" style="border-color:'+(COL[p.Nivel_Alerta]||"#94a3b8")+'">'
-    +'<div class="flex justify-between gap-2"><div class="min-w-0">'
-    +'<div class="font-bold leading-tight">'+esc(p.Nombre_Completo)+'</div>'
-    +'<div class="text-xs text-slate-500">'+id+' \u00b7 '+esc(p.Sector)+' \u00b7 '+esc(p.Horario||"Sin horario")+'</div>'
-    +'</div><span class="h-fit px-2 py-1 rounded-lg text-xs font-semibold text-center '+(BG[p.Nivel_Alerta]||BG.baja)+'">'+esc(p.Etiqueta_Agenda)+'</span></div>'
-    +(per?'<div class="flex flex-wrap gap-1 mt-2">'+per+'</div>':'')
-    +'<div class="flex justify-between text-sm mt-2"><span class="text-slate-500">\u00daltimo: '+esc(p.Ultimo_Periodo_Pagado)+'</span><b>Adeudo est.: '+$$(p.Adeudo_Estimado)+'</b></div>'
-    +'<div class="flex gap-2 mt-3">'
-    +'<button onclick="cobrar(\''+id+'\')" class="flex-1 h-12 rounded-xl bg-emerald-600 text-white font-semibold flex items-center justify-center gap-2"><i data-lucide="hand-coins" class="w-5 h-5"></i>Registrar cobro</button>'
-    +'<button onclick="maps(\''+id+'\')" class="h-12 w-12 rounded-xl bg-slate-100 flex items-center justify-center" aria-label="C\u00f3mo llegar"><i data-lucide="navigation" class="w-5 h-5"></i></button>'
-    +'</div></div>';
-}
-function lAg(){
-  var f=S.fa,q=S.q.toLowerCase(),o={atrasado:0,hoy:1,proximo:2,al_corriente:3};
-  return S.d.padron.filter(isAct).filter(function(p){
-    return f==="todos"||(f==="alerta"&&(p.Meses_Atrasados>0||p.Nivel_Alerta==="hoy"))||(f==="por"&&p.Estado_Periodo_Actual!=="Pagado")||(f==="cob"&&p.Estado_Periodo_Actual==="Pagado");
-  }).filter(function(p){return !q||txt(p).includes(q)})
-    .sort(function(a,b){return((o[a.Nivel_Alerta]!==undefined?o[a.Nivel_Alerta]:4)-(o[b.Nivel_Alerta]!==undefined?o[b.Nivel_Alerta]:4))||(b.Meses_Atrasados-a.Meses_Atrasados)});
-}
-function vAgenda(){
-  var a=S.d.padron.filter(isAct);
-  var n={
-    alerta:a.filter(function(p){return p.Meses_Atrasados>0||p.Nivel_Alerta==="hoy"}).length,
-    por:a.filter(function(p){return p.Estado_Periodo_Actual!=="Pagado"}).length,
-    cob:a.filter(function(p){return p.Estado_Periodo_Actual==="Pagado"}).length,
-    todos:a.length
-  };
-  var ch=[["alerta","Con atraso / Alertas"],["por","Por cobrar del mes"],["cob","Cobrados"],["todos","Todos"]];
-  var btns=ch.map(function(c){
-    return '<button onclick="S.fa=\''+c[0]+'\';S.lim=40;render()" class="shrink-0 h-10 px-4 rounded-full text-sm font-semibold '+(S.fa===c[0]?"bg-teal-700 text-white":"bg-white text-slate-600")+'">'+c[1]+' ('+n[c[0]]+')</button>';
-  }).join("");
-  return '<input id="q" value="'+esc(S.q)+'" oninput="S.q=this.value;S.lim=40;pAg()" placeholder="Buscar nombre, ID, giro o colonia" class="'+I+'">'
-    +'<div class="flex gap-2 overflow-x-auto py-2">'+btns+'</div><div id="lista" class="space-y-2"></div>';
-}
-function pAg(){
-  var l=lAg();
-  var items=l.length?l.slice(0,S.lim).map(cardAg).join(""):'<div class="bg-white rounded-2xl p-6 text-center text-slate-500">Sin resultados con este filtro.</div>';
-  var mas=l.length>S.lim?'<button onclick="S.lim+=40;pAg()" class="w-full h-12 rounded-xl bg-white font-semibold">Mostrar m\u00e1s ('+(l.length-S.lim)+')</button>':"";
-  $("lista").innerHTML=items+mas;
-  gl();
-}
-function maps(id){var p=byId(id);if(p)window.open(p.mapsUrl,"_blank")}
-function cobrar(id){
-  var p=byId(id);if(!p)return;S.cb=p;
-  var ped=(p.Periodos_Adeudados||[]).map(function(x){
-    var parts=x.split(" ");
-    return '<button onclick="setPer(\''+esc(parts[0])+'\','+Number(parts[1])+')" class="px-3 h-9 rounded-full bg-red-50 text-red-700 text-sm">'+esc(x)+'</button>';
-  }).join("");
-  var optsMes=M.map(function(m){return '<option '+(m===S.mes?"selected":"")+'>'+m+'</option>'}).join("");
-  var optsAnio=[2026,2027].map(function(a){return '<option '+(a===S.anio?"selected":"")+'>'+a+'</option>'}).join("");
-  var html=hd("Registrar cobro")+'<div class="p-4">'
-    +'<div class="rounded-xl bg-slate-50 p-3"><b>'+esc(p.Nombre_Completo)+'</b>'
-    +'<div class="text-xs text-slate-500">'+esc(p.ID_Comerciante)+' \u00b7 '+esc(p.Giro)+' \u00b7 '+esc(p.Sector)+'</div>'
-    +'<div class="text-xs mt-1">\u00daltimo periodo pagado: '+esc(p.Ultimo_Periodo_Pagado)+'</div></div>'
-    +(ped?'<label class="'+LB+'">Periodos adeudados (toca para elegir)</label><div class="flex flex-wrap gap-2">'+ped+'</div>':'')
-    +'<div class="grid grid-cols-2 gap-2">'
-    +'<div><label class="'+LB+'">Mes</label><select id="cMes" class="'+I+'">'+optsMes+'</select></div>'
-    +'<div><label class="'+LB+'">A\u00f1o</label><select id="cAnio" class="'+I+'">'+optsAnio+'</select></div>'
-    +'</div>'
-    +'<label class="'+LB+'">Monto cobrado ($)</label><input id="cMonto" type="number" inputmode="decimal" min="0" step="0.01" value="'+(p.Monto_Total_Pagar||"")+'" class="'+I+'">'
-    +'<label class="'+LB+'">Folio de recibo (papeleta f\u00edsica)</label><input id="cFolio" class="'+I+'">'
-    +'<label class="'+LB+'">Observaci\u00f3n</label><textarea id="cObs" rows="2" class="'+I+' h-auto py-2"></textarea>'
-    +'<label class="'+LB+'">Elabor\u00f3</label><input id="cElab" value="Carlos Sol\u00eds" class="'+I+'">'
-    +'<button onclick="guardarCobro()" class="bsave mt-5 w-full h-14 rounded-xl bg-emerald-600 text-white text-lg font-bold">Guardar cobro</button>'
-    +'</div>';
-  abrir(html);
-}
-function setPer(m,a){$("cMes").value=m;$("cAnio").value=a}
-async function guardarCobro(){
-  if(S.busy)return;var p=S.cb;
-  var d={
-    ID_Comerciante:p.ID_Comerciante,
-    Mes_Cobrado:$("cMes").value,
-    "A\u00f1o_Cobrado":Number($("cAnio").value),
-    Estado_Cobro:"Pagado",
-    Monto:Number($("cMonto").value),
-    Observacion_Motivo:$("cObs").value.trim(),
-    Folio_Recibo:$("cFolio").value.trim(),
-    Elaboro:$("cElab").value.trim()||"Carlos Sol\u00eds"
-  };
-  if(!d.ID_Comerciante||M.indexOf(d.Mes_Cobrado)===-1||!d["A\u00f1o_Cobrado"]||!(d.Monto>0))return toast("Completa mes, a\u00f1o y un monto mayor a 0","err");
-  var av=[],pk=d.Mes_Cobrado+"-"+d["A\u00f1o_Cobrado"];
-  if(S.d.cobros.some(function(c){return c.ID_Comerciante===d.ID_Comerciante&&c.Periodo_Clave===pk&&c.Estado_Cobro==="Pagado"}))av.push("Este comerciante ya tiene un cobro pagado en "+d.Mes_Cobrado+" "+d["A\u00f1o_Cobrado"]+".");
-  if(d.Folio_Recibo&&S.d.cobros.some(function(c){return c.Folio_Recibo===d.Folio_Recibo}))av.push("El folio "+d.Folio_Recibo+" ya existe en el historial.");
-  if(av.length&&!await confirmar("Posible duplicado",av))return;
-  setBusy(true);
-  try{
-    var r=await run("registrarCobro",d);
-    if(!r||!r.ok)throw new Error((r&&r.mensaje)||"Respuesta inv\u00e1lida");
-    S.busy=false;comprobante(r.cobro,p);cargar(true);
-  }catch(e){
-    setBusy(false);toast("No se guard\u00f3: "+((e&&e.message)||e)+". Revisa el historial antes de reintentar.","err");
-  }
-}
-function comprobante(c,p){
-  var f=c.Folio_Recibo||c.ID_Cobro;
-  var t="*COMPROBANTE DE COBRO*\nFolio: "+f+"\nFecha: "+fdt(c.Fecha)+"\nComerciante: "+p.Nombre_Completo+" ("+p.ID_Comerciante+")\nPeriodo: "+c.Mes_Cobrado+" "+c["A\u00f1o_Cobrado"]+"\nEstado: "+c.Estado_Cobro+"\nMonto: "+$$(c.Monto)+"\nElabor\u00f3: "+c.Elaboro;
-  window._wa=t;
-  var html=hd("Cobro registrado")+'<div class="p-4 text-center">'
-    +'<i data-lucide="circle-check" class="w-14 h-14 text-emerald-600 mx-auto"></i>'
-    +'<div class="text-3xl font-bold mt-2">'+$$(c.Monto)+'</div>'
-    +'<div class="text-slate-500">'+esc(c.Mes_Cobrado)+' '+c["A\u00f1o_Cobrado"]+' \u00b7 '+esc(c.Estado_Cobro)+'</div>'
-    +'<div class="text-left bg-slate-50 rounded-xl p-3 mt-4 text-sm space-y-1">'
-    +'<div><b>Folio:</b> '+esc(f)+'</div>'
-    +'<div><b>Fecha:</b> '+fdt(c.Fecha)+'</div>'
-    +'<div><b>Comerciante:</b> '+esc(p.Nombre_Completo)+' ('+esc(p.ID_Comerciante)+')</div>'
-    +'<div><b>ID cobro:</b> '+esc(c.ID_Cobro)+'</div>'
-    +'<div><b>Elabor\u00f3:</b> '+esc(c.Elaboro)+'</div>'
-    +'</div>'
-    +'<button onclick="window.open(\'https://wa.me/?text=\'+encodeURIComponent(window._wa),\'_blank\')" class="mt-4 w-full h-14 rounded-xl bg-green-600 text-white font-bold flex items-center justify-center gap-2"><i data-lucide="send" class="w-5 h-5"></i>Compartir por WhatsApp</button>'
-    +'<button onclick="cerrar()" class="mt-2 w-full h-12 rounded-xl bg-slate-200 font-semibold">Cerrar</button>'
-    +'</div>';
-  abrir(html);
-}
-
-/* ---------- Padron ---------- */
-function vPadron(){
-  var optsSec=SECT.map(function(s){return '<option '+(S.sec===s?"selected":"")+'>'+s+'</option>'}).join("");
-  return '<div class="flex gap-2">'
-    +'<input id="q" value="'+esc(S.q)+'" oninput="S.q=this.value;S.lim=40;pPad()" placeholder="Buscar nombre, ID, giro o colonia" class="'+I+'">'
-    +'<button onclick="editar(null)" class="h-12 w-12 shrink-0 rounded-xl bg-teal-700 text-white flex items-center justify-center" aria-label="Agregar"><i data-lucide="user-plus" class="w-6 h-6"></i></button>'
-    +'</div>'
-    +'<div class="grid grid-cols-2 gap-2 mt-2">'
-    +'<select onchange="S.sec=this.value;S.lim=40;pPad()" class="'+I+'"><option value="">Todos los sectores</option>'+optsSec+'</select>'
-    +'<select onchange="S.est=this.value;S.lim=40;pPad()" class="'+I+'"><option value="">Activos y bajas</option><option '+(S.est==="Activo"?"selected":"")+'>Activo</option><option '+(S.est==="Baja"?"selected":"")+'>Baja</option></select>'
-    +'</div>'
-    +'<label class="flex items-center gap-2 mt-2 text-sm"><input type="checkbox" class="w-5 h-5" '+(S.sg?"checked":"")+' onchange="S.sg=this.checked;pPad()">Solo sin GPS</label>'
-    +'<div id="cnt" class="text-xs text-slate-500 my-1"></div><div id="lista" class="space-y-2"></div>';
-}
-function pPad(){
-  var q=S.q.toLowerCase();
-  var l=S.d.padron.filter(function(p){
-    return (!S.sec||String(p.Sector).trim().toUpperCase()===S.sec)
-      &&(!S.est||String(p.Estatus_Comerciante).toLowerCase()===S.est.toLowerCase())
-      &&(!S.sg||p.lat==null)
-      &&(!q||txt(p).includes(q));
-  });
-  $("cnt").textContent=l.length+" de "+S.d.padron.length+" comerciantes";
-  var items=l.length?l.slice(0,S.lim).map(function(p){
-    var id=esc(p.ID_Comerciante);
-    return '<div class="bg-white rounded-2xl p-3 shadow-sm"><div class="flex justify-between gap-2"><div class="min-w-0">'
-      +'<b class="leading-tight">'+esc(p.Nombre_Completo)+'</b>'
-      +'<div class="text-xs text-slate-500">'+id+' \u00b7 '+esc(p.Giro)+' \u00b7 '+esc(p.Sector)+'</div>'
-      +'<div class="text-xs text-slate-500">'+esc(p.Domicilio)+', '+esc(p.Colonia)+'</div>'
-      +'<div class="text-xs mt-1">Tarifa: <b>'+$$(p.Monto_Total_Pagar)+'</b> \u00b7 '+(p.lat==null?"Sin GPS":"Con GPS")+'</div>'
-      +'</div><span class="h-fit px-2 py-1 rounded-lg text-xs font-semibold '+(isAct(p)?"bg-emerald-100 text-emerald-700":"bg-slate-200 text-slate-600")+'">'+esc(p.Estatus_Comerciante)+'</span></div>'
-      +'<div class="grid grid-cols-3 gap-2 mt-3">'
-      +'<button onclick="historial(\''+id+'\')" class="h-11 rounded-xl bg-slate-100 text-sm font-semibold">Historial</button>'
-      +'<button onclick="editar(\''+id+'\')" class="h-11 rounded-xl bg-slate-100 text-sm font-semibold">Editar</button>'
-      +'<button onclick="cobrar(\''+id+'\')" class="h-11 rounded-xl bg-emerald-600 text-white text-sm font-semibold">Cobrar</button>'
-      +'</div></div>';
-  }).join(""):'<div class="bg-white rounded-2xl p-6 text-center text-slate-500">Sin resultados.</div>';
-  var mas=l.length>S.lim?'<button onclick="S.lim+=40;pPad()" class="w-full h-12 rounded-xl bg-white font-semibold">Mostrar m\u00e1s ('+(l.length-S.lim)+')</button>':"";
-  $("lista").innerHTML=items+mas;
-}
-function historial(id){
-  var p=byId(id),l=S.d.cobros.filter(function(c){return c.ID_Comerciante===id});
-  var tot=l.filter(function(c){return c.Estado_Cobro==="Pagado"||c.Estado_Cobro==="Parcial"}).reduce(function(s,c){return s+c.Monto},0);
-  var rows=l.length?l.map(function(c){
-    return '<div class="rounded-xl border p-3 text-sm">'
-      +'<div class="flex justify-between"><b>'+esc(c.Mes_Cobrado)+' '+c["A\u00f1o_Cobrado"]+'</b><b>'+$$(c.Monto)+'</b></div>'
-      +'<div class="text-xs text-slate-500">'+esc(c.Estado_Cobro)+' \u00b7 Folio '+esc(c.Folio_Recibo||c.ID_Cobro)+' \u00b7 '+fdt(c.Fecha)+'</div>'
-      +'<div class="text-xs text-slate-500">Elabor\u00f3: '+esc(c.Elaboro)+(c.Observacion_Motivo?" \u00b7 "+esc(c.Observacion_Motivo):"")+'</div>'
-      +'</div>';
-  }).join(""):'<div class="text-center text-slate-500 py-6">Sin pagos registrados.</div>';
-  abrir(hd("Historial de pagos")+'<div class="p-4"><b>'+esc(p?p.Nombre_Completo:id)+'</b><div class="text-xs text-slate-500">'+esc(id)+' \u00b7 Total pagado: '+$$(tot)+'</div><div class="mt-3 space-y-2">'+rows+'</div><button onclick="cobrar(\''+esc(id)+'\')" class="mt-4 w-full h-12 rounded-xl bg-emerald-600 text-white font-semibold">Registrar cobro</button></div>');
-}
-function editar(id){
-  var p=id?byId(id):null;S.ed=p;
-  function v(k){return esc(p?p[k]:"")}
-  var tp=(p&&Object.keys(TARIFAS).find(function(k){return k.toLowerCase()===String(p.Tipo_Cobro).trim().toLowerCase()}))||"Normal";
-  var optsSec=SECT.map(function(s){return '<option '+(p&&String(p.Sector).trim().toUpperCase()===s?"selected":"")+'>'+s+'</option>'}).join("");
-  var optsTar=Object.keys(TARIFAS).map(function(k){return '<option value="'+k+'" '+(k===tp?"selected":"")+'>'+k+' ('+$$(TARIFAS[k])+' por metro/d\u00eda)</option>'}).join("");
-  var html=hd(p?"Editar comerciante":"Nuevo comerciante")+'<div class="p-4">'
-    +'<label class="'+LB+'">Nombre completo *</label><input id="fNom" value="'+v("Nombre_Completo")+'" class="'+I+'">'
-    +'<label class="'+LB+'">Giro</label><input id="fGiro" value="'+v("Giro")+'" class="'+I+'">'
-    +'<div class="grid grid-cols-2 gap-2">'
-    +'<div><label class="'+LB+'">Sector *</label><select id="fSec" class="'+I+'">'+optsSec+'</select></div>'
-    +'<div><label class="'+LB+'">Horario</label><input id="fHor" value="'+v("Horario")+'" placeholder="18:00 A 23:00" class="'+I+'"></div>'
-    +'</div>'
-    +'<label class="'+LB+'">Domicilio *</label><input id="fDom" value="'+v("Domicilio")+'" class="'+I+'">'
-    +'<label class="'+LB+'">Colonia *</label><input id="fCol" value="'+v("Colonia")+'" class="'+I+'">'
-    +'<div class="grid grid-cols-2 gap-2">'
-    +'<div><label class="'+LB+'">D\u00edas laborados</label><input id="fDias" type="number" inputmode="numeric" min="1" max="31" step="1" oninput="actMonto()" value="'+(p?p.Dias_Laborados:"")+'" class="'+I+'"></div>'
-    +'<div><label class="'+LB+'">Metros lineales</label><input id="fMts" type="number" inputmode="decimal" min="0.5" step="0.5" oninput="actMonto()" value="'+(p?p.Metros_Lineales:"")+'" class="'+I+'"></div>'
-    +'</div>'
-    +'<label class="'+LB+'">Tipo de cobro</label>'
-    +'<select id="fTipo" onchange="actMonto()" class="'+I+'">'+optsTar+'</select>'
-    +'<div class="rounded-2xl bg-indigo-50 border border-indigo-200 p-3 mt-3">'
-    +'<div class="text-xs uppercase tracking-wide text-indigo-600 font-semibold">Monto total a pagar (autom\u00e1tico)</div>'
-    +'<input id="fMonto" readonly tabindex="-1" class="w-full bg-transparent text-3xl font-bold text-indigo-900 outline-none">'
-    +'<div id="fCalc" class="text-xs text-slate-500"></div>'
-    +'</div>'
-    +'<label class="'+LB+'">Ubicaci\u00f3n GPS (lat, lng)</label><div class="flex gap-2"><input id="fGps" value="'+v("Ubicacion_GPS")+'" placeholder="19.7008, -101.1844" class="'+I+'"><button onclick="capGps(this)" class="h-12 px-3 shrink-0 rounded-xl bg-sky-600 text-white text-sm font-semibold flex items-center gap-1"><i data-lucide="crosshair" class="w-5 h-5"></i>Capturar GPS actual</button></div>'
-    +'<div class="grid grid-cols-2 gap-2">'
-    +'<div><label class="'+LB+'">Estatus</label><select id="fEst" class="'+I+'"><option '+(!p||isAct(p)?"selected":"")+'>Activo</option><option '+(p&&!isAct(p)?"selected":"")+'>Baja</option></select></div>'
-    +'<div><label class="'+LB+'">Periodo de inicio</label><input id="fIni" value="'+(p?v("Periodo_Inicio"):"2026")+'" class="'+I+'"></div>'
-    +'</div>'
-    +'<label class="'+LB+'">Observaciones</label><textarea id="fObs" rows="2" class="'+I+' h-auto py-2">'+v("Observaciones")+'</textarea>'
-    +'<button onclick="guardarCom()" class="bsave mt-5 w-full h-14 rounded-xl bg-teal-700 text-white text-lg font-bold">'+(p?"Guardar cambios":"Agregar al padr\u00f3n")+'</button>'
-    +'</div>';
-  abrir(html);
-  actMonto();
-}
-function capGps(b){
-  if(!navigator.geolocation)return toast("Este dispositivo no ofrece GPS","err");
-  b.disabled=true;
-  navigator.geolocation.getCurrentPosition(function(x){
-    $("fGps").value=x.coords.latitude.toFixed(6)+", "+x.coords.longitude.toFixed(6);
-    b.disabled=false;
-    toast("GPS capturado (\u00b1"+Math.round(x.coords.accuracy)+" m)");
-  },function(){
-    b.disabled=false;
-    toast("No se obtuvo el GPS. Permite la ubicaci\u00f3n o captura \"lat, lng\" a mano.","err");
-  },{enableHighAccuracy:true,timeout:15000,maximumAge:0});
-}
-async function guardarCom(){
-  if(S.busy)return;var p=S.ed;
-  function g(id){return $(id).value.trim()}
-  var tipo=g("fTipo"),monto=calcMonto(g("fMts"),g("fDias"),tipo);
-  var d={
-    Nombre_Completo:g("fNom"),Giro:g("fGiro"),Sector:g("fSec"),Horario:g("fHor"),
-    Domicilio:g("fDom"),Colonia:g("fCol"),Dias_Laborados:Number(g("fDias"))||0,
-    Metros_Lineales:Number(g("fMts"))||0,Tipo_Cobro:tipo,
-    Monto_Total_Pagar:monto===null?0:monto,Ubicacion_GPS:g("fGps"),
-    Estatus_Comerciante:g("fEst"),Periodo_Inicio:g("fIni"),Observaciones:g("fObs")
-  };
-  if(p){d.rowIndex=p.rowIndex;d.ID_Comerciante=p.ID_Comerciante}
-  if(!d.Nombre_Completo||!d.Sector||!d.Domicilio||!d.Colonia)return toast("Nombre, sector, domicilio y colonia son obligatorios","err");
-  if(monto===null&&d.Estatus_Comerciante==="Activo")return toast("Un comerciante Activo necesita metros lineales (> 0) y d\u00edas laborados (1 a 31) para calcular el monto","err");
-  if(d.Ubicacion_GPS&&!/^-?\d+(\.\d+)?\s*,\s*-?\d+(\.\d+)?$/.test(d.Ubicacion_GPS))return toast("GPS inv\u00e1lido. Usa el formato: 19.7008, -101.1844","err");
-  setBusy(true);
-  try{
-    var r=await run("guardarComerciante",d);
-    if(!r||!r.ok)throw new Error("Respuesta inv\u00e1lida");
-    S.busy=false;$("modal").classList.add("hidden");toast(r.mensaje+" ("+r.id+")");cargar(true);
-  }catch(e){
-    setBusy(false);toast("No se guard\u00f3: "+((e&&e.message)||e),"err");
-  }
-}
-
-/* ---------- Mapa ---------- */
-function vMapa(){
-  var a=S.d.padron.filter(isAct),c=a.filter(function(p){return p.lat!=null&&p.lng!=null});
-  var btnSinGps=(a.length-c.length>0)?'<button onclick="S.sg=true;S.est=\'Activo\';go(\'padron\')" class="mb-2 text-sm text-teal-700 font-semibold">Ver comerciantes sin GPS</button>':"";
-  return '<div class="flex items-center gap-3 text-xs mb-2 flex-wrap">'
-    +'<span><i class="inline-block w-3 h-3 rounded-full bg-green-600"></i> Al corriente</span>'
-    +'<span><i class="inline-block w-3 h-3 rounded-full bg-amber-500"></i> Hoy / pr\u00f3ximo</span>'
-    +'<span><i class="inline-block w-3 h-3 rounded-full bg-red-600"></i> Atrasado</span>'
-    +'<span class="text-slate-500">'+c.length+' con GPS \u00b7 '+(a.length-c.length)+' sin GPS</span>'
-    +'</div>'+btnSinGps
-    +'<div id="map" class="rounded-2xl overflow-hidden shadow-sm" style="height:calc(100vh - 230px);min-height:340px"></div>';
-}
-function pinHtml(color){
-  return '<div style="background:'+color+';width:24px;height:24px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)"></div>';
-}
-function popupHtml(p){
-  var id=esc(p.ID_Comerciante);
-  return '<b>'+esc(p.Nombre_Completo)+'</b>'
-    +'<div class="text-xs text-slate-500">'+id+' \u00b7 '+esc(p.Giro)+'</div>'
-    +'<div class="text-xs">'+esc(p.Horario||'Sin horario')+'</div>'
-    +'<div class="mt-1 text-sm"><b>'+esc(p.Etiqueta_Agenda)+'</b></div>'
-    +'<div class="text-xs">Adeudo est.: '+$$(p.Adeudo_Estimado)+'</div>'
-    +'<button data-id="'+id+'" onclick="maps(this.dataset.id)" class="mt-2 w-full h-10 rounded-lg bg-sky-600 text-white text-sm font-semibold">Abrir en Google Maps</button>'
-    +'<button data-id="'+id+'" onclick="cobrar(this.dataset.id)" class="mt-1 w-full h-10 rounded-lg bg-emerald-600 text-white text-sm font-semibold">Cobrar aqu\u00ed</button>';
-}
-function pMapa(){
-  MAP=L.map("map").setView([19.7008,-101.1844],12);
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"&copy; OpenStreetMap"}).addTo(MAP);
-  var pts=[];
-  S.d.padron.filter(function(p){return isAct(p)&&p.lat!=null&&p.lng!=null}).forEach(function(p){
-    var ic=L.divIcon({className:"",html:pinHtml(COL[p.Nivel_Alerta]||"#94a3b8"),iconSize:[24,24],iconAnchor:[12,24],popupAnchor:[0,-24]});
-    L.marker([p.lat,p.lng],{icon:ic}).addTo(MAP).bindPopup(popupHtml(p));
-    pts.push([p.lat,p.lng]);
-  });
-  if(pts.length>1)MAP.fitBounds(pts,{padding:[30,30]});
-  else if(pts.length===1)MAP.setView(pts[0],16);
-  setTimeout(function(){if(MAP)MAP.invalidateSize()},200);
-}
-
-/* ---------- Incidencias ---------- */
-function clsInc(s){
-  s=String(s).toLowerCase();
-  return s.indexOf("resuelta")>-1?"resuelta":(s.indexOf("direccion")>-1||s.indexOf("direcci\u00f3n")>-1||s.indexOf("turnada")>-1)?"turnada":"abierta";
-}
-function vInc(){
-  var ch=[["","Todas"],["abierta","Abiertas"],["turnada","Turnadas a Direcci\u00f3n"],["resuelta","Resueltas"]];
-  var btns=ch.map(function(c){
-    return '<button onclick="S.inc=\''+c[0]+'\';S.lim=40;render()" class="shrink-0 h-10 px-4 rounded-full text-sm font-semibold '+(S.inc===c[0]?"bg-teal-700 text-white":"bg-white text-slate-600")+'">'+c[1]+'</button>';
-  }).join("");
-  return '<div class="flex gap-2"><div class="flex-1 flex gap-2 overflow-x-auto">'+btns+'</div>'
-    +'<button onclick="nuevaInc()" class="h-11 px-4 shrink-0 rounded-xl bg-red-600 text-white font-semibold flex items-center gap-1"><i data-lucide="plus" class="w-5 h-5"></i>Nueva</button>'
-    +'</div><div id="lista" class="space-y-2 mt-2"></div>';
-}
-function pInc(){
-  var l=S.d.incidencias.filter(function(i){return !S.inc||clsInc(i.Estatus_Seguimiento)===S.inc});
-  var items=l.length?l.slice(0,S.lim).map(function(i){
-    var p=byId(i.ID_Comerciante);
-    var opts=EST_INC.indexOf(i.Estatus_Seguimiento)>-1?EST_INC:[i.Estatus_Seguimiento].concat(EST_INC);
-    var optHtml=opts.map(function(o){return '<option '+(o===i.Estatus_Seguimiento?"selected":"")+'>'+esc(o)+'</option>'}).join("");
-    var fotoHtml=i.Foto_Evidencia?'<a href="'+esc(i.Foto_Evidencia)+'" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm text-sky-700 mt-2"><i data-lucide="image" class="w-4 h-4"></i>Ver evidencia</a>':"";
-    return '<div class="bg-white rounded-2xl p-3 shadow-sm">'
-      +'<div class="flex justify-between gap-2"><b>'+esc(i.Tipo_Incidencia||"Incidencia")+'</b><span class="text-xs text-slate-500">'+fdt(i.Fecha_Hora)+'</span></div>'
-      +'<div class="text-xs text-slate-500">'+esc(i.ID_Incidencia)+' \u00b7 '+esc(p?p.Nombre_Completo:(i.ID_Comerciante||"Sin comerciante"))+'</div>'
-      +'<div class="text-sm mt-1">'+esc(i.Motivo_Detalle)+'</div>'
-      +'<div class="text-xs text-slate-500 mt-1">'+esc(i.Direccion)+' \u00b7 Report\u00f3: '+esc(i.Reporto)+'</div>'
-      +fotoHtml
-      +'<select onchange="cambiarEst('+i.rowIndex+',this)" class="'+I+' mt-2">'+optHtml+'</select>'
-      +'</div>';
-  }).join(""):'<div class="bg-white rounded-2xl p-6 text-center text-slate-500">Sin incidencias con este filtro.</div>';
-  var mas=l.length>S.lim?'<button onclick="S.lim+=40;pInc()" class="w-full h-12 rounded-xl bg-white font-semibold">Mostrar m\u00e1s ('+(l.length-S.lim)+')</button>':"";
-  $("lista").innerHTML=items+mas;
-  gl();
-}
-async function cambiarEst(row,el){
-  var i=S.d.incidencias.find(function(x){return x.rowIndex==row}),prev=i.Estatus_Seguimiento;
-  el.disabled=true;
-  try{
-    await run("actualizarEstatusIncidencia",row,el.value);
-    i.Estatus_Seguimiento=el.value;
-    var k=S.d.kpis;k.incidenciasAbiertas=k.incidenciasTurnadas=k.incidenciasResueltas=0;
-    S.d.incidencias.forEach(function(x){
-      var c=clsInc(x.Estatus_Seguimiento);
-      if(c==="abierta")k.incidenciasAbiertas++;
-      else if(c==="turnada")k.incidenciasTurnadas++;
-      else k.incidenciasResueltas++;
-    });
-    toast("Estatus actualizado");
-  }catch(e){
-    i.Estatus_Seguimiento=prev;toast("No se actualiz\u00f3: "+((e&&e.message)||e),"err");
-  }
-  pInc();
-}
-function nuevaInc(){
-  S.foto=null;
-  var vistos={},tipos=[];
-  S.d.incidencias.forEach(function(i){
-    if(i.Tipo_Incidencia&&!vistos[i.Tipo_Incidencia]){vistos[i.Tipo_Incidencia]=true;tipos.push(i.Tipo_Incidencia)}
-  });
-  var dlCom=S.d.padron.map(function(p){return '<option value="'+esc(p.ID_Comerciante+" \u00b7 "+p.Nombre_Completo)+'">'}).join("");
-  var dlTip=tipos.map(function(t){return '<option value="'+esc(t)+'">'}).join("");
-  var html=hd("Nueva incidencia")+'<div class="p-4">'
-    +'<label class="'+LB+'">Comerciante (opcional)</label><input id="iCom" list="dCom" oninput="selCom(this.value)" placeholder="Escribe nombre o ID" class="'+I+'"><datalist id="dCom">'+dlCom+'</datalist>'
-    +'<label class="'+LB+'">Direcci\u00f3n / ubicaci\u00f3n *</label><input id="iDir" class="'+I+'">'
-    +'<label class="'+LB+'">Tipo de incidencia *</label><input id="iTipo" list="dTipoI" class="'+I+'"><datalist id="dTipoI">'+dlTip+'</datalist>'
-    +'<label class="'+LB+'">Detalle *</label><textarea id="iMot" rows="3" class="'+I+' h-auto py-2"></textarea>'
-    +'<label class="'+LB+'">Estatus inicial</label><select id="iEst" class="'+I+'"><option>Abierta</option><option>Turnada a Direcci\u00f3n</option></select>'
-    +'<label class="'+LB+'">Report\u00f3</label><input id="iRep" value="Carlos Sol\u00eds" class="'+I+'">'
-    +'<label class="'+LB+'">Foto de evidencia</label>'
-    +'<div class="grid grid-cols-2 gap-2">'
-    +'<label class="h-12 rounded-xl bg-sky-600 text-white font-semibold flex items-center justify-center gap-2"><i data-lucide="camera" class="w-5 h-5"></i>C\u00e1mara<input type="file" accept="image/*" capture="environment" class="hidden" onchange="fotoSel(this)"></label>'
-    +'<label class="h-12 rounded-xl bg-slate-200 font-semibold flex items-center justify-center gap-2"><i data-lucide="image" class="w-5 h-5"></i>Galer\u00eda<input type="file" accept="image/*" class="hidden" onchange="fotoSel(this)"></label>'
-    +'</div>'
-    +'<img id="prev" class="hidden mt-2 rounded-xl max-h-48 mx-auto">'
-    +'<button onclick="guardarInc()" class="bsave mt-5 w-full h-14 rounded-xl bg-red-600 text-white text-lg font-bold">Registrar incidencia</button>'
-    +'</div>';
-  abrir(html);
-}
-function selCom(v){
-  var m=String(v).match(/^(Merc-\d+)/),p=m&&byId(m[1]);
-  if(p&&!$("iDir").value)$("iDir").value=p.Direccion_Completa||p.Domicilio;
-}
-function comprimir(f){
-  return new Promise(function(ok,ko){
-    var im=new Image(),u=URL.createObjectURL(f);
-    im.onload=function(){
-      var s=Math.min(1,1024/Math.max(im.width,im.height)),c=document.createElement("canvas");
-      c.width=Math.round(im.width*s);c.height=Math.round(im.height*s);
-      c.getContext("2d").drawImage(im,0,0,c.width,c.height);
-      URL.revokeObjectURL(u);
-      ok(c.toDataURL("image/jpeg",0.7));
-    };
-    im.onerror=function(){ko(new Error("No se pudo leer la imagen"))};
-    im.src=u;
-  });
-}
-async function fotoSel(inp){
-  var f=inp.files[0];if(!f)return;
-  try{S.foto=await comprimir(f);$("prev").src=S.foto;$("prev").classList.remove("hidden")}
-  catch(e){toast(e.message,"err")}
-}
-async function guardarInc(){
-  if(S.busy)return;
-  function g(id){return $(id).value.trim()}
-  var m=g("iCom").match(/^(Merc-\d+)/);
-  var d={
-    ID_Comerciante:m?m[1]:"",Direccion:g("iDir"),Tipo_Incidencia:g("iTipo"),
-    Motivo_Detalle:g("iMot"),Estatus_Seguimiento:g("iEst"),
-    Reporto:g("iRep")||"Carlos Sol\u00eds",fotoBase64:S.foto||""
-  };
-  if(!d.Direccion||!d.Tipo_Incidencia||!d.Motivo_Detalle)return toast("Direcci\u00f3n, tipo y detalle son obligatorios","err");
-  setBusy(true);
-  try{
-    var r=await run("registrarIncidencia",d);
-    if(!r||!r.ok)throw new Error("Respuesta inv\u00e1lida");
-    S.busy=false;S.foto=null;$("modal").classList.add("hidden");toast("Incidencia "+r.id+" registrada");cargar(true);
-  }catch(e){
-    setBusy(false);toast("No se guard\u00f3: "+((e&&e.message)||e)+". Revisa la lista antes de reintentar.","err");
-  }
-}
-
-/* ---------- Inicio ---------- */
-$("mes").innerHTML=M.map(function(m){return '<option '+(m===S.mes?"selected":"")+'>'+m+'</option>'}).join("");
-$("anio").value=S.anio;
-$("mes").onchange=function(e){S.mes=e.target.value;cargar()};
-$("anio").onchange=function(e){S.anio=Number(e.target.value);cargar()};
-$("modal").addEventListener("click",function(e){if(e.target.id==="modal")cerrar()});
-gl();cargar();
-</script>
-</body>
-</html>
+    +big("
