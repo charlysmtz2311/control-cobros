@@ -36,7 +36,7 @@ button:disabled{opacity:.5}
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 z-[80] px-4 py-3 rounded-xl text-white text-sm shadow-lg max-w-[90vw]"></div>
 
 <script>
-var API_URL = "https://script.google.com/macros/s/AKfycbwuRdY6dUmHZsYMVf5w7IZDyBkxsuVsogOR9PNC0KNoB0LBw3D_JPORcb9h5ylW70H_/exec";
+var API_URL = "https://script.google.com/macros/s/AKfycbwuRdY6dUmHZsYMVf5w7lZDyBkxsuVsogOR9PNC0KNoB0LBw3D_JPORcb9h5ylW70H_/exec";
 
 var M=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 var NAV=[["dash","Inicio","layout-dashboard"],["agenda","Cobros","wallet"],["padron","Padr\u00f3n","users"],["mapa","Mapa","map-pin"],["inc","Incidencias","triangle-alert"]];
@@ -51,7 +51,9 @@ var now=new Date();
 var S={d:null,v:"dash",mes:M[now.getMonth()],anio:[2026,2027].indexOf(now.getFullYear())>-1?now.getFullYear():2026,fa:"alerta",q:"",sec:"",est:"",sg:false,inc:"",lim:40,load:true,err:null,busy:false,foto:null,cb:null,ed:null};
 var CH=[],MAP=null;
 
-function $(id){return document.getElementById(id)} function esc(s){return String(s==null?"":s).replace(/[&<>'"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})} function $$(n){return new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:2}).format(Number(n)||0)}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?"":s).replace(/[&<>'"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})}
+function $$(n){return new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:2}).format(Number(n)||0)}
 
 async function run(fn){
   var args=Array.prototype.slice.call(arguments,1);
@@ -113,7 +115,6 @@ function setBusy(b){
   gl();
 }
 
-/* ---------- Calculo automatico de monto ---------- */
 function calcMonto(m,d,t){
   m=Number(m);d=Number(d);var r=TARIFAS[t];
   if(!(m>0)||!Number.isInteger(d)||d<1||d>31||r===undefined)return null;
@@ -127,7 +128,6 @@ function actMonto(){
     :Number($("fMts").value)+" m \u00d7 "+Number($("fDias").value)+" d\u00edas \u00d7 "+$$(TARIFAS[t])+" = "+$$(m);
 }
 
-/* ---------- Carga y navegacion ---------- */
 async function cargar(silent){
   if(!silent){S.load=true;render()}
   $("spin").classList.add("animate-spin");
@@ -170,7 +170,6 @@ function render(){
   gl();
 }
 
-/* ---------- Dashboard ---------- */
 function vDash(){
   var k=S.d.kpis;
   var al=S.d.padron.filter(function(p){return isAct(p)&&(p.Nivel_Alerta==="atrasado"||p.Nivel_Alerta==="hoy")})
@@ -219,7 +218,6 @@ function pintaCharts(){
   CH.push(new Chart($("c2"),{type:"doughnut",data:{labels:["Cobrados","Por cobrar"],datasets:[{data:[k.cobradosMes,k.porCobrarMes],backgroundColor:["#16a34a","#f59e0b"]}]},options:{maintainAspectRatio:false}}));
 }
 
-/* ---------- Agenda y cobros ---------- */
 function cardAg(p){
   var id=esc(p.ID_Comerciante);
   var per=(p.Periodos_Adeudados||[]).map(function(x){return '<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-xs">'+esc(x)+'</span>'}).join(" ");
@@ -338,7 +336,6 @@ function comprobante(c,p){
   abrir(html);
 }
 
-/* ---------- Padron ---------- */
 function vPadron(){
   var optsSec=SECT.map(function(s){return '<option '+(S.sec===s?"selected":"")+'>'+s+'</option>'}).join("");
   return '<div class="flex gap-2">'
@@ -464,7 +461,6 @@ async function guardarCom(){
   }
 }
 
-/* ---------- Mapa ---------- */
 function vMapa(){
   var a=S.d.padron.filter(isAct),c=a.filter(function(p){return p.lat!=null&&p.lng!=null});
   var btnSinGps=(a.length-c.length>0)?'<button onclick="S.sg=true;S.est=\'Activo\';go(\'padron\')" class="mb-2 text-sm text-teal-700 font-semibold">Ver comerciantes sin GPS</button>':"";
@@ -503,7 +499,6 @@ function pMapa(){
   setTimeout(function(){if(MAP)MAP.invalidateSize()},200);
 }
 
-/* ---------- Incidencias ---------- */
 function clsInc(s){
   s=String(s).toLowerCase();
   return s.indexOf("resuelta")>-1?"resuelta":(s.indexOf("direccion")>-1||s.indexOf("direcci\u00f3n")>-1||s.indexOf("turnada")>-1)?"turnada":"abierta";
@@ -624,7 +619,6 @@ async function guardarInc(){
   }
 }
 
-/* ---------- Inicio ---------- */
 $("mes").innerHTML=M.map(function(m){return '<option '+(m===S.mes?"selected":"")+'>'+m+'</option>'}).join("");
 $("anio").value=S.anio;
 $("mes").onchange=function(e){S.mes=e.target.value;cargar()};
