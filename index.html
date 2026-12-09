@@ -40,8 +40,15 @@ var API_URL = "https://script.google.com/macros/s/AKfycbwuRdY6dUmHZsYMVf5w7lZDyB
 
 var M=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 var NAV=[["dash","Inicio","layout-dashboard"],["agenda","Cobros","wallet"],["padron","Padr\u00f3n","users"],["mapa","Mapa","map-pin"],["inc","Incidencias","triangle-alert"]];
-var COL={al_corriente:"#16a34a",hoy:"#f59e0b",proximo:"#f59e0b",atrasado:"#dc2626",baja:"#94a3b8"};
-var BG={al_corriente:"bg-emerald-100 text-emerald-700",hoy:"bg-amber-100 text-amber-700",proximo:"bg-amber-100 text-amber-700",atrasado:"bg-red-100 text-red-700",baja:"bg-slate-200 text-slate-600"};
+var COL={al_corriente:"#16a34a",hoy:"#2563eb",proximo:"#f59e0b",pendiente:"#64748b",atrasado:"#dc2626",baja:"#94a3b8"};
+var BG={
+  al_corriente:"bg-emerald-100 text-emerald-700",
+  hoy:"bg-blue-600 text-white",
+  proximo:"bg-amber-100 text-amber-800",
+  pendiente:"bg-slate-100 text-slate-700",
+  atrasado:"bg-red-100 text-red-700",
+  baja:"bg-slate-200 text-slate-600"
+};
 var SECT=["NUEVA ESPA\u00d1A","INDEPENDENCIA","REVOLUCION"];
 var EST_INC=["Abierta","Turnada a Direcci\u00f3n","Resuelta"];
 var I="w-full h-12 px-3 rounded-xl border border-slate-300 bg-white text-base";
@@ -69,7 +76,7 @@ async function run(fn){
 
 function isAct(p){return String(p.Estatus_Comerciante).toLowerCase()==="activo"}
 function byId(id){return S.d&&S.d.padron.find(function(p){return p.ID_Comerciante===id})}
-function txt(p){return(p.Nombre_Completo+" "+p.ID_Comerciante+" "+p.Giro+" "+p.Colonia).toLowerCase()}
+function txt(p){return(p.Nombre_Completo+" "+p.ID_Comerciante+" "+p.Giro+" "+p.Colonia+" "+p.Domicilio).toLowerCase()}
 function fdt(s){
   var m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
   return m?(m[3]+"/"+m[2]+"/"+m[1]+(m[4]?" "+m[4]:"")):esc(s);
@@ -115,6 +122,7 @@ function setBusy(b){
   gl();
 }
 
+/* ---------- Calculo automatico de monto ---------- */
 function calcMonto(m,d,t){
   m=Number(m);d=Number(d);var r=TARIFAS[t];
   if(!(m>0)||!Number.isInteger(d)||d<1||d>31||r===undefined)return null;
@@ -128,6 +136,7 @@ function actMonto(){
     :Number($("fMts").value)+" m \u00d7 "+Number($("fDias").value)+" d\u00edas \u00d7 "+$$(TARIFAS[t])+" = "+$$(m);
 }
 
+/* ---------- Carga y navegacion ---------- */
 async function cargar(silent){
   if(!silent){S.load=true;render()}
   $("spin").classList.add("animate-spin");
@@ -170,10 +179,17 @@ function render(){
   gl();
 }
 
+/* ---------- Dashboard ---------- */
 function vDash(){
   var k=S.d.kpis;
-  var al=S.d.padron.filter(function(p){return isAct(p)&&(p.Nivel_Alerta==="atrasado"||p.Nivel_Alerta==="hoy")})
-    .sort(function(a,b){return((b.Nivel_Alerta==="atrasado")-(a.Nivel_Alerta==="atrasado"))||(b.Meses_Atrasados-a.Meses_Atrasados)});
+  var tocanHoyCount=k.tocanHoy!==undefined?k.tocanHoy:S.d.padron.filter(function(p){return isAct(p)&&p.Nivel_Alerta==="hoy"}).length;
+  var ordenDash={hoy:0,proximo:1,atrasado:2};
+  var al=S.d.padron.filter(function(p){return isAct(p)&&(p.Nivel_Alerta==="hoy"||p.Nivel_Alerta==="proximo"||p.Nivel_Alerta==="atrasado")})
+    .sort(function(a,b){
+      var oa=ordenDash[a.Nivel_Alerta]!==undefined?ordenDash[a.Nivel_Alerta]:9;
+      var ob=ordenDash[b.Nivel_Alerta]!==undefined?ordenDash[b.Nivel_Alerta]:9;
+      return(oa-ob)||(b.Meses_Atrasados-a.Meses_Atrasados);
+    });
   function big(t,v,s,c){
     return '<div class="rounded-2xl p-3 text-white '+c+'"><div class="text-xs opacity-90">'+t+'</div><div class="text-xl font-bold leading-tight">'+v+'</div><div class="text-[11px] opacity-90">'+(s||"&nbsp;")+'</div></div>';
   }
@@ -185,7 +201,8 @@ function vDash(){
     +big(esc(S.d.mesObjetivo),$$(k.recaudadoMesSeleccionado),"Mes seleccionado","bg-sky-700")
     +big("A\u00f1o "+S.d.anioObjetivo,$$(k.recaudadoAnioSeleccionado),k.comerciantesCobradosAnio+" comerciantes","bg-indigo-700")
     +'</div>'
-    +'<div class="grid grid-cols-3 gap-2 mt-2">'
+    +'<div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">'
+    +sm("Tocan hoy",tocanHoyCount,"text-blue-600","S.fa=\'hoy\';go(\'agenda\')")
     +sm("Cobrados",k.cobradosMes,"text-emerald-600","S.fa=\'cob\';go(\'agenda\')")
     +sm("Por cobrar",k.porCobrarMes,"text-amber-600","S.fa=\'por\';go(\'agenda\')")
     +sm("Con atraso",k.conAtraso,"text-red-600","S.fa=\'alerta\';go(\'agenda\')")
@@ -205,11 +222,11 @@ function vDash(){
     +'<div class="bg-white rounded-2xl p-3 shadow-sm"><b class="text-sm">Ingresos por semana del mes</b><div class="relative h-52 mt-2"><canvas id="c1"></canvas></div></div>'
     +'<div class="bg-white rounded-2xl p-3 shadow-sm"><b class="text-sm">Cobrados vs. por cobrar</b><div class="relative h-52 mt-2"><canvas id="c2"></canvas></div></div>'
     +'</div>'
-    +'<div class="mt-3 flex justify-between items-center"><b>Alertas prioritarias ('+al.length+')</b>'
+    +'<div class="mt-3 flex justify-between items-center"><b>Ruta del d\u00eda y alertas ('+al.length+')</b>'
     +(al.length>8?'<button onclick="S.fa=\'alerta\';go(\'agenda\')" class="text-sm text-teal-700 font-semibold">Ver todas</button>':'')
     +'</div>'
     +'<div class="mt-1 space-y-2">'
-    +(al.length?al.slice(0,8).map(cardAg).join(""):'<div class="bg-white rounded-2xl p-4 text-center text-slate-500">Sin alertas de atraso para este periodo.</div>')
+    +(al.length?al.slice(0,8).map(cardAg).join(""):'<div class="bg-white rounded-2xl p-4 text-center text-slate-500">Sin cobros programados para hoy ni alertas pendientes.</div>')
     +'</div>';
 }
 function pintaCharts(){
@@ -218,14 +235,20 @@ function pintaCharts(){
   CH.push(new Chart($("c2"),{type:"doughnut",data:{labels:["Cobrados","Por cobrar"],datasets:[{data:[k.cobradosMes,k.porCobrarMes],backgroundColor:["#16a34a","#f59e0b"]}]},options:{maintainAspectRatio:false}}));
 }
 
+/* ---------- Agenda y cobros ---------- */
 function cardAg(p){
   var id=esc(p.ID_Comerciante);
   var per=(p.Periodos_Adeudados||[]).map(function(x){return '<span class="px-2 py-0.5 rounded-full bg-red-50 text-red-700 text-xs">'+esc(x)+'</span>'}).join(" ");
+  var diaInfo=p.Dia_Habitual_Cobro
+    ?'<span class="text-slate-700 font-medium">D\u00eda habitual: D\u00eda '+esc(p.Dia_Habitual_Cobro)+(p.Proxima_Fecha_Legible?' ('+esc(p.Proxima_Fecha_Legible)+')':'')+'</span>'
+    :'<span class="text-slate-400">Sin d\u00eda habitual registrado</span>';
   return '<div class="bg-white rounded-2xl p-3 shadow-sm border-l-4" style="border-color:'+(COL[p.Nivel_Alerta]||"#94a3b8")+'">'
-    +'<div class="flex justify-between gap-2"><div class="min-w-0">'
+    +'<div class="flex justify-between items-start gap-2"><div class="min-w-0">'
     +'<div class="font-bold leading-tight">'+esc(p.Nombre_Completo)+'</div>'
     +'<div class="text-xs text-slate-500">'+id+' \u00b7 '+esc(p.Sector)+' \u00b7 '+esc(p.Horario||"Sin horario")+'</div>'
-    +'</div><span class="h-fit px-2 py-1 rounded-lg text-xs font-semibold text-center '+(BG[p.Nivel_Alerta]||BG.baja)+'">'+esc(p.Etiqueta_Agenda)+'</span></div>'
+    +'<div class="text-xs text-slate-500 truncate">'+esc(p.Domicilio)+(p.Colonia?', Col. '+esc(p.Colonia):'')+'</div>'
+    +'</div><span class="shrink-0 h-fit px-2.5 py-1 rounded-lg text-xs font-bold text-center '+(BG[p.Nivel_Alerta]||BG.baja)+'">'+esc(p.Etiqueta_Agenda)+'</span></div>'
+    +'<div class="text-xs mt-1.5 bg-slate-50 px-2.5 py-1.5 rounded-lg flex justify-between items-center">'+diaInfo+'<span class="font-semibold text-slate-700">Cuota: '+$$(p.Monto_Total_Pagar)+'</span></div>'
     +(per?'<div class="flex flex-wrap gap-1 mt-2">'+per+'</div>':'')
     +'<div class="flex justify-between text-sm mt-2"><span class="text-slate-500">\u00daltimo: '+esc(p.Ultimo_Periodo_Pagado)+'</span><b>Adeudo est.: '+$$(p.Adeudo_Estimado)+'</b></div>'
     +'<div class="flex gap-2 mt-3">'
@@ -234,25 +257,50 @@ function cardAg(p){
     +'</div></div>';
 }
 function lAg(){
-  var f=S.fa,q=S.q.toLowerCase(),o={atrasado:0,hoy:1,proximo:2,al_corriente:3};
+  var f=S.fa,q=S.q.toLowerCase(),o={hoy:0,proximo:1,atrasado:2,pendiente:3,al_corriente:4};
   return S.d.padron.filter(isAct).filter(function(p){
-    return f==="todos"||(f==="alerta"&&(p.Meses_Atrasados>0||p.Nivel_Alerta==="hoy"))||(f==="por"&&p.Estado_Periodo_Actual!=="Pagado")||(f==="cob"&&p.Estado_Periodo_Actual==="Pagado");
+    if(f==="todos")return true;
+    if(f==="hoy")return p.Nivel_Alerta==="hoy";
+    if(f==="prox")return p.Nivel_Alerta==="proximo";
+    if(f==="alerta")return p.Meses_Atrasados>0||p.Nivel_Alerta==="hoy"||p.Nivel_Alerta==="proximo"||p.Nivel_Alerta==="atrasado";
+    if(f==="por")return p.Estado_Periodo_Actual!=="Pagado";
+    if(f==="cob")return p.Estado_Periodo_Actual==="Pagado";
+    return true;
   }).filter(function(p){return !q||txt(p).includes(q)})
-    .sort(function(a,b){return((o[a.Nivel_Alerta]!==undefined?o[a.Nivel_Alerta]:4)-(o[b.Nivel_Alerta]!==undefined?o[b.Nivel_Alerta]:4))||(b.Meses_Atrasados-a.Meses_Atrasados)});
+    .sort(function(a,b){
+      var oa=o[a.Nivel_Alerta]!==undefined?o[a.Nivel_Alerta]:5;
+      var ob=o[b.Nivel_Alerta]!==undefined?o[b.Nivel_Alerta]:5;
+      if(oa!==ob)return oa-ob;
+      var dA=Number(a.Dia_Habitual_Cobro)||99;
+      var dB=Number(b.Dia_Habitual_Cobro)||99;
+      if(dA!==dB)return dA-dB;
+      return b.Meses_Atrasados-a.Meses_Atrasados;
+    });
 }
 function vAgenda(){
   var a=S.d.padron.filter(isAct);
   var n={
-    alerta:a.filter(function(p){return p.Meses_Atrasados>0||p.Nivel_Alerta==="hoy"}).length,
+    hoy:a.filter(function(p){return p.Nivel_Alerta==="hoy"}).length,
+    prox:a.filter(function(p){return p.Nivel_Alerta==="proximo"}).length,
+    alerta:a.filter(function(p){return p.Meses_Atrasados>0||p.Nivel_Alerta==="hoy"||p.Nivel_Alerta==="proximo"||p.Nivel_Alerta==="atrasado"}).length,
     por:a.filter(function(p){return p.Estado_Periodo_Actual!=="Pagado"}).length,
     cob:a.filter(function(p){return p.Estado_Periodo_Actual==="Pagado"}).length,
     todos:a.length
   };
-  var ch=[["alerta","Con atraso / Alertas"],["por","Por cobrar del mes"],["cob","Cobrados"],["todos","Todos"]];
+  var ch=[
+    ["hoy","Tocan hoy"],
+    ["prox","Pr\u00f3x. 3 d\u00edas"],
+    ["alerta","Alertas / Atraso"],
+    ["por","Por cobrar del mes"],
+    ["cob","Cobrados"],
+    ["todos","Todos"]
+  ];
   var btns=ch.map(function(c){
-    return '<button onclick="S.fa=\''+c[0]+'\';S.lim=40;render()" class="shrink-0 h-10 px-4 rounded-full text-sm font-semibold '+(S.fa===c[0]?"bg-teal-700 text-white":"bg-white text-slate-600")+'">'+c[1]+' ('+n[c[0]]+')</button>';
+    var activo=S.fa===c[0];
+    var estiloActivo=c[0]==="hoy"?"bg-blue-600 text-white":(c[0]==="prox"?"bg-amber-500 text-white":"bg-teal-700 text-white");
+    return '<button onclick="S.fa=\''+c[0]+'\';S.lim=40;render()" class="shrink-0 h-10 px-4 rounded-full text-sm font-semibold '+(activo?estiloActivo:"bg-white text-slate-600 border border-slate-200")+'">'+c[1]+' ('+n[c[0]]+')</button>';
   }).join("");
-  return '<input id="q" value="'+esc(S.q)+'" oninput="S.q=this.value;S.lim=40;pAg()" placeholder="Buscar nombre, ID, giro o colonia" class="'+I+'">'
+  return '<input id="q" value="'+esc(S.q)+'" oninput="S.q=this.value;S.lim=40;pAg()" placeholder="Buscar nombre, ID, giro, calle o colonia" class="'+I+'">'
     +'<div class="flex gap-2 overflow-x-auto py-2">'+btns+'</div><div id="lista" class="space-y-2"></div>';
 }
 function pAg(){
@@ -271,10 +319,12 @@ function cobrar(id){
   }).join("");
   var optsMes=M.map(function(m){return '<option '+(m===S.mes?"selected":"")+'>'+m+'</option>'}).join("");
   var optsAnio=[2026,2027].map(function(a){return '<option '+(a===S.anio?"selected":"")+'>'+a+'</option>'}).join("");
+  var infoFecha=p.Dia_Habitual_Cobro?'D\u00eda habitual: D\u00eda '+esc(p.Dia_Habitual_Cobro)+' ('+esc(p.Proxima_Fecha_Legible)+')':'Sin d\u00eda fijo (se guardar\u00e1 el d\u00eda de hoy)';
   var html=hd("Registrar cobro")+'<div class="p-4">'
     +'<div class="rounded-xl bg-slate-50 p-3"><b>'+esc(p.Nombre_Completo)+'</b>'
     +'<div class="text-xs text-slate-500">'+esc(p.ID_Comerciante)+' \u00b7 '+esc(p.Giro)+' \u00b7 '+esc(p.Sector)+'</div>'
-    +'<div class="text-xs mt-1">\u00daltimo periodo pagado: '+esc(p.Ultimo_Periodo_Pagado)+'</div></div>'
+    +'<div class="text-xs text-blue-700 font-medium mt-1">'+infoFecha+'</div>'
+    +'<div class="text-xs mt-0.5">\u00daltimo periodo pagado: '+esc(p.Ultimo_Periodo_Pagado)+'</div></div>'
     +(ped?'<label class="'+LB+'">Periodos adeudados (toca para elegir)</label><div class="flex flex-wrap gap-2">'+ped+'</div>':'')
     +'<div class="grid grid-cols-2 gap-2">'
     +'<div><label class="'+LB+'">Mes</label><select id="cMes" class="'+I+'">'+optsMes+'</select></div>'
@@ -336,10 +386,11 @@ function comprobante(c,p){
   abrir(html);
 }
 
+/* ---------- Padron ---------- */
 function vPadron(){
   var optsSec=SECT.map(function(s){return '<option '+(S.sec===s?"selected":"")+'>'+s+'</option>'}).join("");
   return '<div class="flex gap-2">'
-    +'<input id="q" value="'+esc(S.q)+'" oninput="S.q=this.value;S.lim=40;pPad()" placeholder="Buscar nombre, ID, giro o colonia" class="'+I+'">'
+    +'<input id="q" value="'+esc(S.q)+'" oninput="S.q=this.value;S.lim=40;pPad()" placeholder="Buscar nombre, ID, giro, calle o colonia" class="'+I+'">'
     +'<button onclick="editar(null)" class="h-12 w-12 shrink-0 rounded-xl bg-teal-700 text-white flex items-center justify-center" aria-label="Agregar"><i data-lucide="user-plus" class="w-6 h-6"></i></button>'
     +'</div>'
     +'<div class="grid grid-cols-2 gap-2 mt-2">'
@@ -360,11 +411,12 @@ function pPad(){
   $("cnt").textContent=l.length+" de "+S.d.padron.length+" comerciantes";
   var items=l.length?l.slice(0,S.lim).map(function(p){
     var id=esc(p.ID_Comerciante);
+    var diaTxt=p.Dia_Habitual_Cobro?' \u00b7 D\u00eda cobro: <b>'+esc(p.Dia_Habitual_Cobro)+'</b>':'';
     return '<div class="bg-white rounded-2xl p-3 shadow-sm"><div class="flex justify-between gap-2"><div class="min-w-0">'
       +'<b class="leading-tight">'+esc(p.Nombre_Completo)+'</b>'
       +'<div class="text-xs text-slate-500">'+id+' \u00b7 '+esc(p.Giro)+' \u00b7 '+esc(p.Sector)+'</div>'
       +'<div class="text-xs text-slate-500">'+esc(p.Domicilio)+', '+esc(p.Colonia)+'</div>'
-      +'<div class="text-xs mt-1">Tarifa: <b>'+$$(p.Monto_Total_Pagar)+'</b> \u00b7 '+(p.lat==null?"Sin GPS":"Con GPS")+'</div>'
+      +'<div class="text-xs mt-1">Tarifa: <b>'+$$(p.Monto_Total_Pagar)+'</b>'+diaTxt+' \u00b7 '+(p.lat==null?"Sin GPS":"Con GPS")+'</div>'
       +'</div><span class="h-fit px-2 py-1 rounded-lg text-xs font-semibold '+(isAct(p)?"bg-emerald-100 text-emerald-700":"bg-slate-200 text-slate-600")+'">'+esc(p.Estatus_Comerciante)+'</span></div>'
       +'<div class="grid grid-cols-3 gap-2 mt-3">'
       +'<button onclick="historial(\''+id+'\')" class="h-11 rounded-xl bg-slate-100 text-sm font-semibold">Historial</button>'
@@ -414,9 +466,10 @@ function editar(id){
     +'<div id="fCalc" class="text-xs text-slate-500"></div>'
     +'</div>'
     +'<label class="'+LB+'">Ubicaci\u00f3n GPS (lat, lng)</label><div class="flex gap-2"><input id="fGps" value="'+v("Ubicacion_GPS")+'" placeholder="19.7008, -101.1844" class="'+I+'"><button onclick="capGps(this)" class="h-12 px-3 shrink-0 rounded-xl bg-sky-600 text-white text-sm font-semibold flex items-center gap-1"><i data-lucide="crosshair" class="w-5 h-5"></i>Capturar GPS actual</button></div>'
-    +'<div class="grid grid-cols-2 gap-2">'
+    +'<div class="grid grid-cols-3 gap-2">'
+    +'<div><label class="'+LB+'">D\u00eda cobro</label><input id="fDiaCobro" type="number" inputmode="numeric" min="1" max="31" placeholder="1-31" value="'+(p&&p.Dia_Habitual_Cobro?p.Dia_Habitual_Cobro:"")+'" class="'+I+'"></div>'
     +'<div><label class="'+LB+'">Estatus</label><select id="fEst" class="'+I+'"><option '+(!p||isAct(p)?"selected":"")+'>Activo</option><option '+(p&&!isAct(p)?"selected":"")+'>Baja</option></select></div>'
-    +'<div><label class="'+LB+'">Periodo de inicio</label><input id="fIni" value="'+(p?v("Periodo_Inicio"):"2026")+'" class="'+I+'"></div>'
+    +'<div><label class="'+LB+'">Inicio</label><input id="fIni" value="'+(p?v("Periodo_Inicio"):"2026")+'" class="'+I+'"></div>'
     +'</div>'
     +'<label class="'+LB+'">Observaciones</label><textarea id="fObs" rows="2" class="'+I+' h-auto py-2">'+v("Observaciones")+'</textarea>'
     +'<button onclick="guardarCom()" class="bsave mt-5 w-full h-14 rounded-xl bg-teal-700 text-white text-lg font-bold">'+(p?"Guardar cambios":"Agregar al padr\u00f3n")+'</button>'
@@ -440,11 +493,13 @@ async function guardarCom(){
   if(S.busy)return;var p=S.ed;
   function g(id){return $(id).value.trim()}
   var tipo=g("fTipo"),monto=calcMonto(g("fMts"),g("fDias"),tipo);
+  var diaCobVal=g("fDiaCobro");
   var d={
     Nombre_Completo:g("fNom"),Giro:g("fGiro"),Sector:g("fSec"),Horario:g("fHor"),
     Domicilio:g("fDom"),Colonia:g("fCol"),Dias_Laborados:Number(g("fDias"))||0,
     Metros_Lineales:Number(g("fMts"))||0,Tipo_Cobro:tipo,
     Monto_Total_Pagar:monto===null?0:monto,Ubicacion_GPS:g("fGps"),
+    Dia_Habitual_Cobro:diaCobVal?Number(diaCobVal):"",
     Estatus_Comerciante:g("fEst"),Periodo_Inicio:g("fIni"),Observaciones:g("fObs")
   };
   if(p){d.rowIndex=p.rowIndex;d.ID_Comerciante=p.ID_Comerciante}
@@ -461,12 +516,14 @@ async function guardarCom(){
   }
 }
 
+/* ---------- Mapa ---------- */
 function vMapa(){
   var a=S.d.padron.filter(isAct),c=a.filter(function(p){return p.lat!=null&&p.lng!=null});
   var btnSinGps=(a.length-c.length>0)?'<button onclick="S.sg=true;S.est=\'Activo\';go(\'padron\')" class="mb-2 text-sm text-teal-700 font-semibold">Ver comerciantes sin GPS</button>':"";
   return '<div class="flex items-center gap-3 text-xs mb-2 flex-wrap">'
     +'<span><i class="inline-block w-3 h-3 rounded-full bg-green-600"></i> Al corriente</span>'
-    +'<span><i class="inline-block w-3 h-3 rounded-full bg-amber-500"></i> Hoy / pr\u00f3ximo</span>'
+    +'<span><i class="inline-block w-3 h-3 rounded-full bg-blue-600"></i> Toca hoy</span>'
+    +'<span><i class="inline-block w-3 h-3 rounded-full bg-amber-500"></i> Pr\u00f3ximo</span>'
     +'<span><i class="inline-block w-3 h-3 rounded-full bg-red-600"></i> Atrasado</span>'
     +'<span class="text-slate-500">'+c.length+' con GPS \u00b7 '+(a.length-c.length)+' sin GPS</span>'
     +'</div>'+btnSinGps
@@ -499,6 +556,7 @@ function pMapa(){
   setTimeout(function(){if(MAP)MAP.invalidateSize()},200);
 }
 
+/* ---------- Incidencias ---------- */
 function clsInc(s){
   s=String(s).toLowerCase();
   return s.indexOf("resuelta")>-1?"resuelta":(s.indexOf("direccion")>-1||s.indexOf("direcci\u00f3n")>-1||s.indexOf("turnada")>-1)?"turnada":"abierta";
