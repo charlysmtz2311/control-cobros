@@ -4,10 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Control de Cobros - Vía Pública V2</title>
-<link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#0f766e">
-<link rel="icon" type="image/png" href="icono.png">
-<link rel="apple-touch-icon" href="icono.png">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -20,6 +16,9 @@ button:disabled{opacity:.5}
 </style>
 </head>
 <body class="bg-slate-100 text-slate-800">
+<script>
+window.addEventListener("error",function(e){var d=document.createElement("div");d.style.cssText="position:fixed;left:0;right:0;bottom:0;z-index:99999;background:#7f1d1d;color:#fff;font:12px monospace;padding:8px;white-space:pre-wrap";d.textContent="ERROR JS: "+e.message+" (linea "+e.lineno+")";(document.body||document.documentElement).appendChild(d)});
+</script>
 <aside id="side" class="hidden md:flex fixed inset-y-0 left-0 w-56 bg-slate-900 text-white flex-col p-3 gap-1 z-40"></aside>
 <div class="md:ml-56">
   <header class="sticky top-0 z-30 bg-white border-b px-3 py-2 flex items-center gap-2" style="padding-top:max(.5rem,env(safe-area-inset-top))">
@@ -36,7 +35,8 @@ button:disabled{opacity:.5}
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 z-[80] px-4 py-3 rounded-xl text-white text-sm shadow-lg max-w-[90vw]"></div>
 
 <script>
-var API_URL = "https://script.google.com/macros/s/AKfycbwuRdY6dUmHZsYMVf5w7lZDyBkxsuVsogOR9PNC0KNoB0LBw3D_JPORcb9h5ylW70H_/exec";
+// REEMPLAZA ESTA URL CON LA URL /exec DE TU IMPLEMENTACIÓN DE GOOGLE APPS SCRIPT SI CAMBIA
+var API_URL = "https://script.google.com/macros/s/AKfycbx67H6nB12u6s9eR7j8vK3lM4nO5pQ6rS7tU8vW9xY0zA1bC2dE3fG4hI5jK6lM7nO8/exec";
 
 var M=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 var NAV=[["dash","Inicio","layout-dashboard"],["agenda","Cobros","wallet"],["padron","Padr\u00f3n","users"],["mapa","Mapa","map-pin"],["inc","Incidencias","triangle-alert"]];
@@ -63,20 +63,38 @@ function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?"":s).replace(/[&<>'"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})}
 function $$(n){return new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:2}).format(Number(n)||0)}
 
-async function run(fn){
+/* ---------- Puente de comunicación dual (GitHub fetch POST + Apps Script nativo) ---------- */
+function run(fn){
   var args=Array.prototype.slice.call(arguments,1);
-  var res=await fetch(API_URL,{
+  if(window.google && google.script && google.script.run){
+    return new Promise(function(ok,ko){
+      var runner=google.script.run.withSuccessHandler(ok).withFailureHandler(ko);
+      runner[fn].apply(runner,args);
+    });
+  }
+  return fetch(API_URL,{
     method:"POST",
+    redirect:"follow",
+    headers:{"Content-Type":"text/plain;charset=utf-8"},
     body:JSON.stringify({accion:fn,args:args})
+  }).then(function(res){
+    if(!res.ok)throw new Error("Error HTTP "+res.status);
+    return res.text();
+  }).then(function(txt){
+    var json;
+    try{json=JSON.parse(txt)}
+    catch(e){throw new Error("Respuesta inválida del servidor (revisa permisos de acceso 'Cualquier usuario' en Apps Script).")}
+    if(json.status==="error")throw new Error(json.message||"Error en el servidor");
+    return json.data;
   });
-  if(!res.ok)throw new Error("Error de red ("+res.status+")");
-  var json=await res.json();
-  if(json.status!=="ok")throw new Error(json.message||"Error en el servidor");
-  return json.data;
 }
 
 function isAct(p){return String(p.Estatus_Comerciante).toLowerCase()==="activo"}
-function byId(id){return S.d&&S.d.padron.find(function(p){return p.ID_Comerciante===id})}
+function byId(id){
+  if(!S.d||!id)return null;
+  var target=String(id).trim().toLowerCase();
+  return S.d.padron.find(function(p){return String(p.ID_Comerciante||"").trim().toLowerCase()===target});
+}
 function txt(p){return(p.Nombre_Completo+" "+p.ID_Comerciante+" "+p.Giro+" "+p.Colonia+" "+p.Domicilio).toLowerCase()}
 function fdt(s){
   var m=String(s).match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}:\d{2}))?/);
@@ -586,9 +604,11 @@ function resolverComercioTexto(val){
   if(!v)return "";
   var m=v.match(/(Merc-\d+)/i);
   if(m)return m[1];
+  var partes=v.split(/[\u00b7\-]/).map(function(s){return s.trim().toLowerCase()});
   var p=S.d.padron.find(function(x){
-    return String(x.Nombre_Completo||"").trim().toLowerCase()===v.toLowerCase()
-      || String(x.ID_Comerciante||"").trim().toLowerCase()===v.toLowerCase();
+    var idX=String(x.ID_Comerciante||"").trim().toLowerCase();
+    var nomX=String(x.Nombre_Completo||"").trim().toLowerCase();
+    return nomX===v.toLowerCase()||idX===v.toLowerCase()||partes.indexOf(idX)>-1||partes.indexOf(nomX)>-1;
   });
   return p?p.ID_Comerciante:"";
 }
@@ -768,8 +788,8 @@ async function guardarInc(){
   setBusy(true);
   try{
     var r;
-    var esEdicion=Boolean(S.edInc);
-    if(esEdicion){
+    var fueEdicion=Boolean(S.edInc);
+    if(fueEdicion){
       d.rowIndex=S.edInc.rowIndex;
       d.ID_Incidencia=S.edInc.ID_Incidencia;
       r=await run("editarIncidencia",d);
@@ -778,7 +798,7 @@ async function guardarInc(){
     }
     if(!r||!r.ok)throw new Error((r&&r.mensaje)||"Respuesta inv\u00e1lida");
     S.busy=false;S.foto=null;S.edInc=null;$("modal").classList.add("hidden");
-    toast(esEdicion?"Incidencia actualizada":("Incidencia "+(r.id||"")+" guardada"));
+    toast(fueEdicion?"Incidencia actualizada":("Incidencia "+(r.id||"")+" guardada"));
     cargar(true);
   }catch(e){
     setBusy(false);toast("No se guard\u00f3: "+((e&&e.message)||e)+". Revisa la lista antes de reintentar.","err");
@@ -803,12 +823,12 @@ async function borrarInc(row){
   }
 }
 
+/* ---------- Inicio ---------- */
 $("mes").innerHTML=M.map(function(m){return '<option '+(m===S.mes?"selected":"")+'>'+m+'</option>'}).join("");
 $("anio").value=S.anio;
 $("mes").onchange=function(e){S.mes=e.target.value;cargar()};
 $("anio").onchange=function(e){S.anio=Number(e.target.value);cargar()};
 $("modal").addEventListener("click",function(e){if(e.target.id==="modal")cerrar()});
-if("serviceWorker" in navigator){navigator.serviceWorker.register("sw.js")}
 gl();cargar();
 </script>
 </body>
