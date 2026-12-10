@@ -35,8 +35,7 @@ window.addEventListener("error",function(e){var d=document.createElement("div");
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 bottom-24 md:bottom-6 z-[80] px-4 py-3 rounded-xl text-white text-sm shadow-lg max-w-[90vw]"></div>
 
 <script>
-// REEMPLAZA ESTA URL CON LA URL /exec DE TU IMPLEMENTACIÓN DE GOOGLE APPS SCRIPT SI CAMBIA
-var API_URL = "https://script.google.com/macros/s/AKfycbx67H6nB12u6s9eR7j8vK3lM4nO5pQ6rS7tU8vW9xY0zA1bC2dE3fG4hI5jK6lM7nO8/exec";
+var API_URL = "https://script.google.com/macros/s/AKfycbyLfW3uRKz06Pn8NPYhj4V3B6To6MMqV__PaDyOuFW86C5Y8u_J8DTcgat-ONhPJI0U/exec";
 
 var M=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 var NAV=[["dash","Inicio","layout-dashboard"],["agenda","Cobros","wallet"],["padron","Padr\u00f3n","users"],["mapa","Mapa","map-pin"],["inc","Incidencias","triangle-alert"]];
@@ -83,7 +82,7 @@ function run(fn){
   }).then(function(txt){
     var json;
     try{json=JSON.parse(txt)}
-    catch(e){throw new Error("Respuesta inválida del servidor (revisa permisos de acceso 'Cualquier usuario' en Apps Script).")}
+    catch(e){throw new Error("Respuesta inv\u00e1lida del servidor (revisa permisos de acceso 'Cualquier usuario' en Apps Script).")}
     if(json.status==="error")throw new Error(json.message||"Error en el servidor");
     return json.data;
   });
