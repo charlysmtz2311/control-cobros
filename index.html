@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Control de Cobros - Vía Pública V2</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" type="image/png" href="icono.png">
+<link rel="apple-touch-icon" href="icono.png">
+<meta name="theme-color" content="#0f766e">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -62,7 +66,7 @@ function $(id){return document.getElementById(id)}
 function esc(s){return String(s==null?"":s).replace(/[&<>'"]/g,function(c){return({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]})}
 function $$(n){return new Intl.NumberFormat("es-MX",{style:"currency",currency:"MXN",maximumFractionDigits:2}).format(Number(n)||0)}
 
-/* ---------- Puente de comunicación dual (GitHub fetch POST + Apps Script nativo) ---------- */
+/* ---------- Puente de comunicacion dual (GitHub fetch POST + Apps Script nativo) ---------- */
 function run(fn){
   var args=Array.prototype.slice.call(arguments,1);
   if(window.google && google.script && google.script.run){
@@ -829,6 +833,13 @@ $("mes").onchange=function(e){S.mes=e.target.value;cargar()};
 $("anio").onchange=function(e){S.anio=Number(e.target.value);cargar()};
 $("modal").addEventListener("click",function(e){if(e.target.id==="modal")cerrar()});
 gl();cargar();
+
+/* ---------- Registro de Service Worker (PWA) ---------- */
+if("serviceWorker" in navigator && location.protocol.indexOf("http")===0 && !(window.google && google.script)){
+  window.addEventListener("load",function(){
+    navigator.serviceWorker.register("sw.js").catch(function(){});
+  });
+}
 </script>
 </body>
 </html>
