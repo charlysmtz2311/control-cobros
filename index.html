@@ -51,11 +51,12 @@ var BG={
 };
 var SECT=["NUEVA ESPA\u00d1A","INDEPENDENCIA","REVOLUCION"];
 var EST_INC=["Abierta","Turnada a Direcci\u00f3n","Resuelta"];
+var TIPOS_INC=["Negativa de pago","Puesto cerrado / Ausente","Queja del comerciante","Invasi\u00f3n de metros","Otro"];
 var I="w-full h-12 px-3 rounded-xl border border-slate-300 bg-white text-base";
 var LB="block text-sm font-medium mt-3 mb-1";
 var TARIFAS=Object.freeze({Normal:8,Temporada:15});
 var now=new Date();
-var S={d:null,v:"dash",mes:M[now.getMonth()],anio:[2026,2027].indexOf(now.getFullYear())>-1?now.getFullYear():2026,fa:"alerta",q:"",sec:"",est:"",sg:false,inc:"",lim:40,load:true,err:null,busy:false,foto:null,cb:null,ed:null};
+var S={d:null,v:"dash",mes:M[now.getMonth()],anio:[2026,2027].indexOf(now.getFullYear())>-1?now.getFullYear():2026,fa:"alerta",q:"",sec:"",est:"",sg:false,inc:"",lim:40,load:true,err:null,busy:false,foto:null,cb:null,ed:null,edInc:null};
 var CH=[],MAP=null;
 
 function $(id){return document.getElementById(id)}
@@ -97,7 +98,7 @@ function hd(t){
     +'<button onclick="cerrar()" class="h-11 w-11 rounded-xl bg-slate-100 flex items-center justify-center"><i data-lucide="x" class="w-5 h-5"></i></button>'
     +'</div>';
 }
-function confirmar(t,items){
+function confirmar(t,items,txtOk,claseOk){
   return new Promise(function(r){
     var c=$("conf");
     var lis=items.map(function(i){return '<li>'+esc(i)+'</li>'}).join("");
@@ -106,7 +107,7 @@ function confirmar(t,items){
       +'<ul class="list-disc pl-5 my-3 text-sm">'+lis+'</ul>'
       +'<div class="flex gap-2">'
       +'<button onclick="_cf(false)" class="flex-1 h-12 rounded-xl bg-slate-200 font-semibold">Cancelar</button>'
-      +'<button onclick="_cf(true)" class="flex-1 h-12 rounded-xl bg-amber-500 text-white font-semibold">Guardar de todos modos</button>'
+      +'<button onclick="_cf(true)" class="flex-1 h-12 rounded-xl '+(claseOk||"bg-amber-500")+' text-white font-semibold">'+(txtOk||"Confirmar")+'</button>'
       +'</div></div>';
     c.classList.remove("hidden");
     window._cf=function(v){c.classList.add("hidden");r(v)};
@@ -117,7 +118,7 @@ function setBusy(b){
   document.querySelectorAll(".bsave").forEach(function(x){
     if(!x.dataset.t)x.dataset.t=x.innerHTML;
     x.disabled=b;
-    x.innerHTML=b?"Guardando\u2026":x.dataset.t;
+    x.innerHTML=b?"Procesando\u2026":x.dataset.t;
   });
   gl();
 }
@@ -355,7 +356,7 @@ async function guardarCobro(){
   var av=[],pk=d.Mes_Cobrado+"-"+d["A\u00f1o_Cobrado"];
   if(S.d.cobros.some(function(c){return c.ID_Comerciante===d.ID_Comerciante&&c.Periodo_Clave===pk&&c.Estado_Cobro==="Pagado"}))av.push("Este comerciante ya tiene un cobro pagado en "+d.Mes_Cobrado+" "+d["A\u00f1o_Cobrado"]+".");
   if(d.Folio_Recibo&&S.d.cobros.some(function(c){return c.Folio_Recibo===d.Folio_Recibo}))av.push("El folio "+d.Folio_Recibo+" ya existe en el historial.");
-  if(av.length&&!await confirmar("Posible duplicado",av))return;
+  if(av.length&&!await confirmar("Posible duplicado",av,"Guardar de todos modos"))return;
   setBusy(true);
   try{
     var r=await run("registrarCobro",d);
@@ -445,6 +446,7 @@ function editar(id){
   var tp=(p&&Object.keys(TARIFAS).find(function(k){return k.toLowerCase()===String(p.Tipo_Cobro).trim().toLowerCase()}))||"Normal";
   var optsSec=SECT.map(function(s){return '<option '+(p&&String(p.Sector).trim().toUpperCase()===s?"selected":"")+'>'+s+'</option>'}).join("");
   var optsTar=Object.keys(TARIFAS).map(function(k){return '<option value="'+k+'" '+(k===tp?"selected":"")+'>'+k+' ('+$$(TARIFAS[k])+' por metro/d\u00eda)</option>'}).join("");
+  var btnEliminar=p?'<button onclick="borrarCom(\''+esc(p.ID_Comerciante)+'\')" class="bsave mt-3 w-full h-12 rounded-xl bg-red-50 text-red-700 border border-red-200 font-semibold flex items-center justify-center gap-2"><i data-lucide="trash-2" class="w-4 h-4"></i>Eliminar comerciante del padr\u00f3n</button>':"";
   var html=hd(p?"Editar comerciante":"Nuevo comerciante")+'<div class="p-4">'
     +'<label class="'+LB+'">Nombre completo *</label><input id="fNom" value="'+v("Nombre_Completo")+'" class="'+I+'">'
     +'<label class="'+LB+'">Giro</label><input id="fGiro" value="'+v("Giro")+'" class="'+I+'">'
@@ -473,9 +475,27 @@ function editar(id){
     +'</div>'
     +'<label class="'+LB+'">Observaciones</label><textarea id="fObs" rows="2" class="'+I+' h-auto py-2">'+v("Observaciones")+'</textarea>'
     +'<button onclick="guardarCom()" class="bsave mt-5 w-full h-14 rounded-xl bg-teal-700 text-white text-lg font-bold">'+(p?"Guardar cambios":"Agregar al padr\u00f3n")+'</button>'
+    +btnEliminar
     +'</div>';
   abrir(html);
   actMonto();
+}
+async function borrarCom(id){
+  if(S.busy)return;
+  var p=byId(id);if(!p)return;
+  var ok=await confirmar("Eliminar comerciante",[
+    "Se eliminar\u00e1 definitivamente a "+p.Nombre_Completo+" ("+p.ID_Comerciante+") de la hoja Padron_Comerciantes.",
+    "Si solo dej\u00f3 de trabajar temporalmente, puedes cambiar su Estatus a 'Baja' en lugar de borrarlo."
+  ],"S\u00ed, eliminar","bg-red-600");
+  if(!ok)return;
+  setBusy(true);
+  try{
+    var r=await run("eliminarComerciante",p.rowIndex||p.ID_Comerciante);
+    if(!r||!r.ok)throw new Error((r&&r.mensaje)||"No se pudo eliminar");
+    S.busy=false;$("modal").classList.add("hidden");toast(r.mensaje);cargar(true);
+  }catch(e){
+    setBusy(false);toast("Error al eliminar: "+((e&&e.message)||e),"err");
+  }
 }
 function capGps(b){
   if(!navigator.geolocation)return toast("Este dispositivo no ofrece GPS","err");
@@ -556,10 +576,21 @@ function pMapa(){
   setTimeout(function(){if(MAP)MAP.invalidateSize()},200);
 }
 
-/* ---------- Incidencias ---------- */
+/* ---------- Incidencias (Detalle, Foto, Alta, Edicion y Eliminacion) ---------- */
 function clsInc(s){
   s=String(s).toLowerCase();
   return s.indexOf("resuelta")>-1?"resuelta":(s.indexOf("direccion")>-1||s.indexOf("direcci\u00f3n")>-1||s.indexOf("turnada")>-1)?"turnada":"abierta";
+}
+function resolverComercioTexto(val){
+  var v=String(val||"").trim();
+  if(!v)return "";
+  var m=v.match(/(Merc-\d+)/i);
+  if(m)return m[1];
+  var p=S.d.padron.find(function(x){
+    return String(x.Nombre_Completo||"").trim().toLowerCase()===v.toLowerCase()
+      || String(x.ID_Comerciante||"").trim().toLowerCase()===v.toLowerCase();
+  });
+  return p?p.ID_Comerciante:"";
 }
 function vInc(){
   var ch=[["","Todas"],["abierta","Abiertas"],["turnada","Turnadas a Direcci\u00f3n"],["resuelta","Resueltas"]];
@@ -567,28 +598,67 @@ function vInc(){
     return '<button onclick="S.inc=\''+c[0]+'\';S.lim=40;render()" class="shrink-0 h-10 px-4 rounded-full text-sm font-semibold '+(S.inc===c[0]?"bg-teal-700 text-white":"bg-white text-slate-600")+'">'+c[1]+'</button>';
   }).join("");
   return '<div class="flex gap-2"><div class="flex-1 flex gap-2 overflow-x-auto">'+btns+'</div>'
-    +'<button onclick="nuevaInc()" class="h-11 px-4 shrink-0 rounded-xl bg-red-600 text-white font-semibold flex items-center gap-1"><i data-lucide="plus" class="w-5 h-5"></i>Nueva</button>'
+    +'<button onclick="formInc(null)" class="h-11 px-4 shrink-0 rounded-xl bg-red-600 text-white font-semibold flex items-center gap-1"><i data-lucide="plus" class="w-5 h-5"></i>Nueva</button>'
     +'</div><div id="lista" class="space-y-2 mt-2"></div>';
 }
 function pInc(){
   var l=S.d.incidencias.filter(function(i){return !S.inc||clsInc(i.Estatus_Seguimiento)===S.inc});
   var items=l.length?l.slice(0,S.lim).map(function(i){
     var p=byId(i.ID_Comerciante);
+    var nomCom=i.Nombre_Comerciante||(p?p.Nombre_Completo:"");
+    var txtCom=nomCom?(esc(nomCom)+(i.ID_Comerciante?" ("+esc(i.ID_Comerciante)+")":"")):(i.ID_Comerciante?esc(i.ID_Comerciante):"Sin comerciante");
     var opts=EST_INC.indexOf(i.Estatus_Seguimiento)>-1?EST_INC:[i.Estatus_Seguimiento].concat(EST_INC);
     var optHtml=opts.map(function(o){return '<option '+(o===i.Estatus_Seguimiento?"selected":"")+'>'+esc(o)+'</option>'}).join("");
-    var fotoHtml=i.Foto_Evidencia?'<a href="'+esc(i.Foto_Evidencia)+'" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-sm text-sky-700 mt-2"><i data-lucide="image" class="w-4 h-4"></i>Ver evidencia</a>':"";
-    return '<div class="bg-white rounded-2xl p-3 shadow-sm">'
-      +'<div class="flex justify-between gap-2"><b>'+esc(i.Tipo_Incidencia||"Incidencia")+'</b><span class="text-xs text-slate-500">'+fdt(i.Fecha_Hora)+'</span></div>'
-      +'<div class="text-xs text-slate-500">'+esc(i.ID_Incidencia)+' \u00b7 '+esc(p?p.Nombre_Completo:(i.ID_Comerciante||"Sin comerciante"))+'</div>'
-      +'<div class="text-sm mt-1">'+esc(i.Motivo_Detalle)+'</div>'
-      +'<div class="text-xs text-slate-500 mt-1">'+esc(i.Direccion)+' \u00b7 Report\u00f3: '+esc(i.Reporto)+'</div>'
-      +fotoHtml
-      +'<select onchange="cambiarEst('+i.rowIndex+',this)" class="'+I+' mt-2">'+optHtml+'</select>'
-      +'</div>';
+    var badgeFoto=i.Foto_Evidencia?'<span class="inline-flex items-center gap-1 text-xs font-medium text-sky-700 bg-sky-50 px-2 py-0.5 rounded-md"><i data-lucide="image" class="w-3.5 h-3.5"></i>Con foto</span>':"";
+    return '<div onclick="verInc('+i.rowIndex+')" class="bg-white rounded-2xl p-3 shadow-sm cursor-pointer active:bg-slate-50 transition">'
+      +'<div class="flex justify-between items-start gap-2"><b>'+esc(i.Tipo_Incidencia||"Incidencia")+'</b><span class="text-xs text-slate-500 shrink-0">'+fdt(i.Fecha_Hora)+'</span></div>'
+      +'<div class="flex items-center justify-between gap-2 mt-0.5"><span class="text-xs text-slate-600 font-medium">'+esc(i.ID_Incidencia)+' \u00b7 '+txtCom+'</span>'+badgeFoto+'</div>'
+      +'<div class="text-sm text-slate-700 mt-1 line-clamp-2">'+esc(i.Motivo_Detalle)+'</div>'
+      +'<div class="text-xs text-slate-500 mt-1 truncate">'+esc(i.Direccion)+' \u00b7 Report\u00f3: '+esc(i.Reporto)+'</div>'
+      +'<div class="flex gap-2 mt-2 items-center" onclick="event.stopPropagation()">'
+      +'<select onchange="cambiarEst('+i.rowIndex+',this)" class="'+I+' flex-1">'+optHtml+'</select>'
+      +'<button onclick="verInc('+i.rowIndex+')" class="h-12 px-3 rounded-xl bg-slate-100 text-slate-700 text-xs font-semibold flex items-center gap-1 shrink-0"><i data-lucide="eye" class="w-4 h-4"></i>Ver</button>'
+      +'<button onclick="formInc('+i.rowIndex+')" class="h-12 w-12 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0" aria-label="Editar"><i data-lucide="pencil" class="w-4 h-4"></i></button>'
+      +'</div></div>';
   }).join(""):'<div class="bg-white rounded-2xl p-6 text-center text-slate-500">Sin incidencias con este filtro.</div>';
   var mas=l.length>S.lim?'<button onclick="S.lim+=40;pInc()" class="w-full h-12 rounded-xl bg-white font-semibold">Mostrar m\u00e1s ('+(l.length-S.lim)+')</button>':"";
   $("lista").innerHTML=items+mas;
   gl();
+}
+function verInc(row){
+  var i=S.d.incidencias.find(function(x){return x.rowIndex==row});
+  if(!i)return;
+  var p=byId(i.ID_Comerciante);
+  var nomCom=i.Nombre_Comerciante||(p?p.Nombre_Completo:"");
+  var txtCom=nomCom?(esc(nomCom)+(i.ID_Comerciante?" ("+esc(i.ID_Comerciante)+")":"")):(i.ID_Comerciante?esc(i.ID_Comerciante):"Sin comerciante asignado");
+  var imgBlock=i.Foto_Evidencia
+    ?'<div class="mt-3">'
+      +'<div class="text-xs font-semibold text-slate-500 mb-1">Evidencia fotogr\u00e1fica</div>'
+      +'<img src="'+esc(i.Foto_Evidencia)+'" alt="Evidencia" class="w-full max-h-80 object-contain rounded-xl border bg-slate-50" onerror="this.style.display=\'none\'">'
+      +(i.Foto_Url_Original?'<a href="'+esc(i.Foto_Url_Original)+'" target="_blank" rel="noopener" class="inline-flex items-center gap-1 text-xs text-sky-700 font-semibold mt-2"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Abrir imagen original en Drive</a>':'')
+      +'</div>'
+    :'<div class="mt-3 rounded-xl bg-slate-50 p-3 text-xs text-slate-500 text-center">Esta incidencia no tiene fotograf\u00eda adjunta.</div>';
+
+  var html=hd("Detalle de incidencia")+'<div class="p-4">'
+    +'<div class="flex justify-between items-center">'
+    +'<span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-100 text-slate-700">'+esc(i.ID_Incidencia)+'</span>'
+    +'<span class="text-xs text-slate-500">'+fdt(i.Fecha_Hora)+'</span>'
+    +'</div>'
+    +'<h3 class="text-xl font-bold mt-2">'+esc(i.Tipo_Incidencia||"Incidencia")+'</h3>'
+    +'<div class="mt-3 space-y-2 text-sm bg-slate-50 rounded-xl p-3">'
+    +'<div><b>Comerciante:</b> '+txtCom+'</div>'
+    +'<div><b>Ubicaci\u00f3n:</b> '+esc(i.Direccion)+'</div>'
+    +'<div><b>Estatus:</b> '+esc(i.Estatus_Seguimiento)+'</div>'
+    +'<div><b>Report\u00f3:</b> '+esc(i.Reporto)+'</div>'
+    +'<div><b>Detalle:</b><p class="mt-1 text-slate-700 whitespace-pre-wrap">'+esc(i.Motivo_Detalle)+'</p></div>'
+    +'</div>'
+    +imgBlock
+    +'<div class="grid grid-cols-2 gap-2 mt-5">'
+    +'<button onclick="formInc('+i.rowIndex+')" class="h-12 rounded-xl bg-teal-700 text-white font-semibold flex items-center justify-center gap-2"><i data-lucide="pencil" class="w-4 h-4"></i>Editar incidencia</button>'
+    +'<button onclick="borrarInc('+i.rowIndex+')" class="bsave h-12 rounded-xl bg-red-600 text-white font-semibold flex items-center justify-center gap-2"><i data-lucide="trash-2" class="w-4 h-4"></i>Eliminar</button>'
+    +'</div>'
+    +'</div>';
+  abrir(html);
 }
 async function cambiarEst(row,el){
   var i=S.d.incidencias.find(function(x){return x.rowIndex==row}),prev=i.Estatus_Seguimiento;
@@ -609,33 +679,55 @@ async function cambiarEst(row,el){
   }
   pInc();
 }
-function nuevaInc(){
+function formInc(row){
   S.foto=null;
-  var vistos={},tipos=[];
-  S.d.incidencias.forEach(function(i){
-    if(i.Tipo_Incidencia&&!vistos[i.Tipo_Incidencia]){vistos[i.Tipo_Incidencia]=true;tipos.push(i.Tipo_Incidencia)}
-  });
+  var inc=row?S.d.incidencias.find(function(x){return x.rowIndex==row}):null;
+  S.edInc=inc;
+
+  var valorComInicial="";
+  if(inc&&inc.ID_Comerciante){
+    var p=byId(inc.ID_Comerciante);
+    valorComInicial=p?(p.ID_Comerciante+" \u00b7 "+p.Nombre_Completo):(inc.Nombre_Comerciante?(inc.ID_Comerciante+" \u00b7 "+inc.Nombre_Comerciante):inc.ID_Comerciante);
+  }
+
   var dlCom=S.d.padron.map(function(p){return '<option value="'+esc(p.ID_Comerciante+" \u00b7 "+p.Nombre_Completo)+'">'}).join("");
-  var dlTip=tipos.map(function(t){return '<option value="'+esc(t)+'">'}).join("");
-  var html=hd("Nueva incidencia")+'<div class="p-4">'
-    +'<label class="'+LB+'">Comerciante (opcional)</label><input id="iCom" list="dCom" oninput="selCom(this.value)" placeholder="Escribe nombre o ID" class="'+I+'"><datalist id="dCom">'+dlCom+'</datalist>'
-    +'<label class="'+LB+'">Direcci\u00f3n / ubicaci\u00f3n *</label><input id="iDir" class="'+I+'">'
-    +'<label class="'+LB+'">Tipo de incidencia *</label><input id="iTipo" list="dTipoI" class="'+I+'"><datalist id="dTipoI">'+dlTip+'</datalist>'
-    +'<label class="'+LB+'">Detalle *</label><textarea id="iMot" rows="3" class="'+I+' h-auto py-2"></textarea>'
-    +'<label class="'+LB+'">Estatus inicial</label><select id="iEst" class="'+I+'"><option>Abierta</option><option>Turnada a Direcci\u00f3n</option></select>'
-    +'<label class="'+LB+'">Report\u00f3</label><input id="iRep" value="Carlos Sol\u00eds" class="'+I+'">'
-    +'<label class="'+LB+'">Foto de evidencia</label>'
+
+  var listaTipos=TIPOS_INC.slice();
+  if(inc&&inc.Tipo_Incidencia&&listaTipos.indexOf(inc.Tipo_Incidencia)===-1){
+    listaTipos.unshift(inc.Tipo_Incidencia);
+  }
+  var optsTipo='<option value="">Selecciona un tipo...</option>'+listaTipos.map(function(t){
+    return '<option value="'+esc(t)+'" '+(inc&&inc.Tipo_Incidencia===t?"selected":"")+'>'+esc(t)+'</option>';
+  }).join("");
+
+  var estActual=inc?inc.Estatus_Seguimiento:"Abierta";
+  var optsEst=EST_INC.map(function(e){
+    return '<option value="'+esc(e)+'" '+(estActual===e?"selected":"")+'>'+esc(e)+'</option>';
+  }).join("");
+
+  var prevActual=(inc&&inc.Foto_Evidencia)?'<img id="prev" src="'+esc(inc.Foto_Evidencia)+'" class="mt-2 rounded-xl max-h-48 mx-auto border">':'<img id="prev" class="hidden mt-2 rounded-xl max-h-48 mx-auto border">';
+
+  var html=hd(inc?("Editar "+esc(inc.ID_Incidencia)):"Nueva incidencia")+'<div class="p-4">'
+    +'<label class="'+LB+'">Comerciante (opcional)</label>'
+    +'<input id="iCom" list="dCom" value="'+esc(valorComInicial)+'" oninput="selCom(this.value)" placeholder="Escribe nombre o ID" class="'+I+'"><datalist id="dCom">'+dlCom+'</datalist>'
+    +'<label class="'+LB+'">Direcci\u00f3n / ubicaci\u00f3n *</label><input id="iDir" value="'+esc(inc?inc.Direccion:"")+'" class="'+I+'">'
+    +'<label class="'+LB+'">Tipo de incidencia *</label>'
+    +'<select id="iTipo" class="'+I+'">'+optsTipo+'</select>'
+    +'<label class="'+LB+'">Detalle *</label><textarea id="iMot" rows="3" class="'+I+' h-auto py-2">'+esc(inc?inc.Motivo_Detalle:"")+'</textarea>'
+    +'<label class="'+LB+'">Estatus</label><select id="iEst" class="'+I+'">'+optsEst+'</select>'
+    +'<label class="'+LB+'">Report\u00f3</label><input id="iRep" value="'+esc(inc?inc.Reporto:"Carlos Sol\u00eds")+'" class="'+I+'">'
+    +'<label class="'+LB+'">'+(inc&&inc.Foto_Evidencia?"Reemplazar foto de evidencia (opcional)":"Foto de evidencia")+'</label>'
     +'<div class="grid grid-cols-2 gap-2">'
-    +'<label class="h-12 rounded-xl bg-sky-600 text-white font-semibold flex items-center justify-center gap-2"><i data-lucide="camera" class="w-5 h-5"></i>C\u00e1mara<input type="file" accept="image/*" capture="environment" class="hidden" onchange="fotoSel(this)"></label>'
-    +'<label class="h-12 rounded-xl bg-slate-200 font-semibold flex items-center justify-center gap-2"><i data-lucide="image" class="w-5 h-5"></i>Galer\u00eda<input type="file" accept="image/*" class="hidden" onchange="fotoSel(this)"></label>'
+    +'<label class="h-12 rounded-xl bg-sky-600 text-white font-semibold flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="camera" class="w-5 h-5"></i>C\u00e1mara<input type="file" accept="image/*" capture="environment" class="hidden" onchange="fotoSel(this)"></label>'
+    +'<label class="h-12 rounded-xl bg-slate-200 font-semibold flex items-center justify-center gap-2 cursor-pointer"><i data-lucide="image" class="w-5 h-5"></i>Galer\u00eda<input type="file" accept="image/*" class="hidden" onchange="fotoSel(this)"></label>'
     +'</div>'
-    +'<img id="prev" class="hidden mt-2 rounded-xl max-h-48 mx-auto">'
-    +'<button onclick="guardarInc()" class="bsave mt-5 w-full h-14 rounded-xl bg-red-600 text-white text-lg font-bold">Registrar incidencia</button>'
+    +prevActual
+    +'<button onclick="guardarInc()" class="bsave mt-5 w-full h-14 rounded-xl bg-red-600 text-white text-lg font-bold">'+(inc?"Guardar cambios":"Registrar incidencia")+'</button>'
     +'</div>';
   abrir(html);
 }
 function selCom(v){
-  var m=String(v).match(/^(Merc-\d+)/),p=m&&byId(m[1]);
+  var id=resolverComercioTexto(v),p=id&&byId(id);
   if(p&&!$("iDir").value)$("iDir").value=p.Direccion_Completa||p.Domicilio;
 }
 function comprimir(f){
@@ -660,20 +752,54 @@ async function fotoSel(inp){
 async function guardarInc(){
   if(S.busy)return;
   function g(id){return $(id).value.trim()}
-  var m=g("iCom").match(/^(Merc-\d+)/);
+  var txtCom=g("iCom");
+  var idResuelto=resolverComercioTexto(txtCom);
   var d={
-    ID_Comerciante:m?m[1]:"",Direccion:g("iDir"),Tipo_Incidencia:g("iTipo"),
-    Motivo_Detalle:g("iMot"),Estatus_Seguimiento:g("iEst"),
-    Reporto:g("iRep")||"Carlos Sol\u00eds",fotoBase64:S.foto||""
+    ID_Comerciante:idResuelto,
+    Nombre_Comerciante:txtCom,
+    Direccion:g("iDir"),
+    Tipo_Incidencia:g("iTipo"),
+    Motivo_Detalle:g("iMot"),
+    Estatus_Seguimiento:g("iEst"),
+    Reporto:g("iRep")||"Carlos Sol\u00eds",
+    fotoBase64:S.foto||""
   };
   if(!d.Direccion||!d.Tipo_Incidencia||!d.Motivo_Detalle)return toast("Direcci\u00f3n, tipo y detalle son obligatorios","err");
   setBusy(true);
   try{
-    var r=await run("registrarIncidencia",d);
-    if(!r||!r.ok)throw new Error("Respuesta inv\u00e1lida");
-    S.busy=false;S.foto=null;$("modal").classList.add("hidden");toast("Incidencia "+r.id+" registrada");cargar(true);
+    var r;
+    var esEdicion=Boolean(S.edInc);
+    if(esEdicion){
+      d.rowIndex=S.edInc.rowIndex;
+      d.ID_Incidencia=S.edInc.ID_Incidencia;
+      r=await run("editarIncidencia",d);
+    }else{
+      r=await run("registrarIncidencia",d);
+    }
+    if(!r||!r.ok)throw new Error((r&&r.mensaje)||"Respuesta inv\u00e1lida");
+    S.busy=false;S.foto=null;S.edInc=null;$("modal").classList.add("hidden");
+    toast(esEdicion?"Incidencia actualizada":("Incidencia "+(r.id||"")+" guardada"));
+    cargar(true);
   }catch(e){
     setBusy(false);toast("No se guard\u00f3: "+((e&&e.message)||e)+". Revisa la lista antes de reintentar.","err");
+  }
+}
+async function borrarInc(row){
+  if(S.busy)return;
+  var i=S.d.incidencias.find(function(x){return x.rowIndex==row});
+  if(!i)return;
+  var ok=await confirmar("Eliminar incidencia",[
+    "Se borrar\u00e1 la incidencia "+i.ID_Incidencia+" ("+(i.Tipo_Incidencia||"Sin tipo")+") de la hoja de c\u00e1lculo.",
+    "Si ten\u00eda fotograf\u00eda adjunta, tambi\u00e9n se enviar\u00e1 a la papelera de Drive."
+  ],"S\u00ed, eliminar","bg-red-600");
+  if(!ok)return;
+  setBusy(true);
+  try{
+    var r=await run("eliminarIncidencia",i.rowIndex||i.ID_Incidencia);
+    if(!r||!r.ok)throw new Error((r&&r.mensaje)||"No se pudo eliminar");
+    S.busy=false;$("modal").classList.add("hidden");toast(r.mensaje);cargar(true);
+  }catch(e){
+    setBusy(false);toast("Error al eliminar: "+((e&&e.message)||e),"err");
   }
 }
 
