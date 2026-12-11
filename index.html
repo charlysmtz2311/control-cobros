@@ -482,7 +482,7 @@ function pintarResultadoRuta(res,conGps){
   gl();
 }
 
-/* ---------- Generador Oficial DING-RCVP-001 (Lunes a Domingo -> PDF / Excel) ---------- */
+/* ---------- Generador Oficial DING-RCVP-001 (Lunes a Domingo -> PDF / Excel en Drive) ---------- */
 function obtenerRangoSemanaAnterior(){
   var hoy=new Date();
   var dia=hoy.getDay();
@@ -504,7 +504,7 @@ function obtenerRangoSemanaAnterior(){
 function abrirModalReporte(){
   var r=obtenerRangoSemanaAnterior();
   var html=hd("Reporte Oficial DING-RCVP-001")+'<div class="p-4">'
-    +'<p class="text-xs text-slate-600">Genera la relaci\u00f3n semanal de ingresos de <b>Lunes a Domingo</b> con el formato oficial de Tesorer\u00eda Municipal (cruza autom\u00e1ticamente folio, giro, sector, domicilio, d\u00edas, metros y monto).</p>'
+    +'<p class="text-xs text-slate-600">Llena tu machote oficial de Tesorer\u00eda Municipal con los cobros de <b>Lunes a Domingo</b>, coloca la fecha del <b>martes de entrega</b> y guarda una copia en Drive por <b>A\u00f1o / Mes</b>.</p>'
     +'<div class="grid grid-cols-2 gap-2 mt-3">'
     +'<button onclick="$(\'repIni\').value=\''+r.actualIni+'\';$(\'repFin\').value=\''+r.actualFin+'\'" class="h-10 rounded-xl bg-teal-50 text-teal-800 border border-teal-200 text-xs font-bold">Semana actual (Lun\u2013Dom)</button>'
     +'<button onclick="$(\'repIni\').value=\''+r.antIni+'\';$(\'repFin\').value=\''+r.antFin+'\'" class="h-10 rounded-xl bg-slate-100 text-slate-700 border border-slate-200 text-xs font-bold">Semana pasada (Lun\u2013Dom)</button>'
@@ -513,7 +513,7 @@ function abrirModalReporte(){
     +'<div><label class="'+LB+'">Desde (Lunes)</label><input id="repIni" type="date" value="'+r.actualIni+'" class="'+I+'"></div>'
     +'<div><label class="'+LB+'">Hasta (Domingo)</label><input id="repFin" type="date" value="'+r.actualFin+'" class="'+I+'"></div>'
     +'</div>'
-    +'<button onclick="ejecutarReporteOficial()" class="bsave mt-4 w-full h-13 py-3 rounded-xl bg-slate-900 text-white font-bold flex items-center justify-center gap-2"><i data-lucide="file-check-2" class="w-5 h-5 text-emerald-400"></i>Generar PDF y Excel Oficial</button>'
+    +'<button onclick="ejecutarReporteOficial()" class="bsave mt-4 w-full h-13 py-3 rounded-xl bg-slate-900 text-white font-bold flex items-center justify-center gap-2"><i data-lucide="file-check-2" class="w-5 h-5 text-emerald-400"></i>Generar y Guardar PDF / Excel</button>'
     +'<div id="repRes" class="mt-4"></div>'
     +'</div>';
   abrir(html);
@@ -524,7 +524,7 @@ async function ejecutarReporteOficial(){
   if(!ini||!fin)return toast("Selecciona fecha inicio y fecha fin","err");
   setBusy(true);
   var cont=$("repRes");
-  cont.innerHTML='<div class="py-6 text-center text-sm text-slate-500"><i data-lucide="loader-circle" class="w-7 h-7 animate-spin mx-auto mb-2"></i>Armando formato DING-RCVP-001\u2026</div>';
+  cont.innerHTML='<div class="py-6 text-center text-sm text-slate-500"><i data-lucide="loader-circle" class="w-7 h-7 animate-spin mx-auto mb-2"></i>Llenando machote y archivando en Drive\u2026</div>';
   gl();
   try{
     var r=await run("generarReporteSemanalOficial",ini,fin);
@@ -543,19 +543,25 @@ async function ejecutarReporteOficial(){
 
     cont.innerHTML='<div class="rounded-2xl bg-emerald-50 border border-emerald-200 p-3">'
       +'<div class="text-xs font-bold text-emerald-800">'+esc(r.periodo)+'</div>'
-      +'<div class="flex justify-between items-baseline mt-1">'
+      +(r.carpetaDestino?'<div class="text-[11px] text-emerald-700 mt-0.5 flex items-center gap-1"><i data-lucide="folder-check" class="w-3.5 h-3.5 shrink-0"></i>Archivado en Drive: <b>'+esc(r.carpetaDestino)+'</b></div>':'')
+      +'<div class="flex justify-between items-baseline mt-1.5">'
       +'<span class="text-sm text-slate-700"><b>'+r.totalRegistros+'</b> recibos incluidos</span>'
       +'<span class="text-xl font-bold text-emerald-900">'+$$(r.totalRecaudado)+'</span>'
       +'</div>'
       +'<div class="grid grid-cols-2 gap-2 mt-3">'
       +'<a href="'+esc(r.pdfUrl)+'" target="_blank" rel="noopener" class="h-12 rounded-xl bg-red-600 text-white font-bold text-sm flex items-center justify-center gap-1.5"><i data-lucide="file-text" class="w-4 h-4"></i>Descargar PDF</a>'
       +'<a href="'+esc(r.xlsxUrl)+'" target="_blank" rel="noopener" class="h-12 rounded-xl bg-emerald-700 text-white font-bold text-sm flex items-center justify-center gap-1.5"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i>Descargar Excel</a>'
-      +'</div></div>'
+      +'</div>'
+      +(r.pdfViewUrl?'<div class="grid grid-cols-2 gap-2 mt-1.5">'
+        +'<a href="'+esc(r.pdfViewUrl)+'" target="_blank" rel="noopener" class="h-9 rounded-lg bg-white border border-red-200 text-red-700 font-semibold text-xs flex items-center justify-center gap-1"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Ver PDF en Drive</a>'
+        +'<a href="'+esc(r.xlsxViewUrl||r.pdfViewUrl)+'" target="_blank" rel="noopener" class="h-9 rounded-lg bg-white border border-emerald-200 text-emerald-700 font-semibold text-xs flex items-center justify-center gap-1"><i data-lucide="external-link" class="w-3.5 h-3.5"></i>Ver Excel en Drive</a>'
+        +'</div>':'')
+      +'</div>'
       +'<div class="mt-3 bg-white border rounded-xl p-2.5 max-h-60 overflow-y-auto">'
       +'<table class="w-full text-left"><thead><tr class="text-[11px] text-slate-500 uppercase"><th>#</th><th>Contribuyente</th><th>Folio</th><th class="text-right">Ingreso</th></tr></thead><tbody>'+tablaPreview+'</tbody></table>'
       +'</div>';
     gl();
-    toast("Reporte DING-RCVP-001 generado");
+    toast("Reporte DING-RCVP-001 guardado en Drive");
   }catch(e){
     setBusy(false);
     cont.innerHTML='<div class="rounded-xl bg-red-50 text-red-700 p-3 text-sm">Error: '+esc((e&&e.message)||e)+'</div>';
