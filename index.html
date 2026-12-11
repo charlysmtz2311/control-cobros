@@ -568,7 +568,7 @@ async function ejecutarReporteOficial(){
   }
 }
 
-/* ---------- Modal Registrar Cobro (con Dias_Cobrados) ---------- */
+/* ---------- Modal Registrar Cobro (con Fecha personalizada y Dias_Cobrados) ---------- */
 function cobrar(id){
   var p=byId(id);if(!p)return;S.cb=p;
   var ped=(p.Periodos_Adeudados||[]).map(function(x){
@@ -579,6 +579,8 @@ function cobrar(id){
   var optsAnio=[2026,2027].map(function(a){return '<option '+(a===S.anio?"selected":"")+'>'+a+'</option>'}).join("");
   var infoSem=(p.Semana_Cobro?esc(p.Semana_Cobro):"Semana 1")+(p.Dia_Habitual_Cobro?' \u00b7 D\u00eda ref: '+esc(p.Dia_Habitual_Cobro):'');
   var diasDef=Number(p.Dias_Laborados)||30;
+  var hoy=new Date();
+  var hoyIso=hoy.getFullYear()+"-"+String(hoy.getMonth()+1).padStart(2,"0")+"-"+String(hoy.getDate()).padStart(2,"0");
 
   var html=hd("Registrar cobro")+'<div class="p-4">'
     +'<div class="rounded-xl bg-slate-50 p-3"><b>'+esc(p.Nombre_Completo)+'</b>'
@@ -586,6 +588,7 @@ function cobrar(id){
     +'<div class="text-xs text-blue-700 font-medium mt-1">Bloque asignado: '+infoSem+'</div>'
     +'<div class="text-xs mt-0.5">\u00daltimo periodo pagado: '+esc(p.Ultimo_Periodo_Pagado)+'</div></div>'
     +(ped?'<label class="'+LB+'">Periodos adeudados (toca para elegir)</label><div class="flex flex-wrap gap-2">'+ped+'</div>':'')
+    +'<label class="'+LB+'">Fecha del recibo *</label><input id="cFecha" type="date" value="'+hoyIso+'" class="'+I+'">'
     +'<div class="grid grid-cols-2 gap-2">'
     +'<div><label class="'+LB+'">Mes</label><select id="cMes" class="'+I+'">'+optsMes+'</select></div>'
     +'<div><label class="'+LB+'">A\u00f1o</label><select id="cAnio" class="'+I+'">'+optsAnio+'</select></div>'
@@ -606,6 +609,7 @@ async function guardarCobro(){
   if(S.busy)return;var p=S.cb;
   var d={
     ID_Comerciante:p.ID_Comerciante,
+    Fecha:$("cFecha").value,
     Mes_Cobrado:$("cMes").value,
     "A\u00f1o_Cobrado":Number($("cAnio").value),
     Estado_Cobro:"Pagado",
@@ -615,6 +619,7 @@ async function guardarCobro(){
     Folio_Recibo:$("cFolio").value.trim(),
     Elaboro:$("cElab").value.trim()||"Carlos Sol\u00eds"
   };
+  if(!d.Fecha)return toast("Selecciona la fecha del recibo","err");
   if(!d.ID_Comerciante||M.indexOf(d.Mes_Cobrado)===-1||!d["A\u00f1o_Cobrado"]||!(d.Monto>0))return toast("Completa mes, a\u00f1o y un monto mayor a 0","err");
   var av=[],pk=d.Mes_Cobrado+"-"+d["A\u00f1o_Cobrado"];
   if(S.d.cobros.some(function(c){return c.ID_Comerciante===d.ID_Comerciante&&c.Periodo_Clave===pk&&c.Estado_Cobro==="Pagado"}))av.push("Este comerciante ya tiene un cobro pagado en "+d.Mes_Cobrado+" "+d["A\u00f1o_Cobrado"]+".");
